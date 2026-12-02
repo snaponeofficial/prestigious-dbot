@@ -22,10 +22,11 @@ async function main() {
   store.data = {
     subscriptions: { ...store.data.subscriptions, ...(data.subscriptions || {}) },
     sessions: { ...store.data.sessions, ...(data.sessions || {}) },
+    subscriptionEvents: { ...store.data.subscriptionEvents, ...(data.subscriptionEvents || {}) },
   };
   await store.save();
   console.log(
-    `Migrated ${Object.keys(store.data.subscriptions).length} subscription(s) and ${Object.keys(store.data.sessions).length} session(s) to MySQL.`,
+    `Migrated ${Object.keys(store.data.subscriptions).length} subscription(s), ${Object.keys(store.data.sessions).length} session(s), and ${Object.keys(store.data.subscriptionEvents).length} event(s) to MySQL.`,
   );
   await store.pool.end();
 }

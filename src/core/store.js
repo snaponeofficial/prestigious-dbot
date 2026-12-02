@@ -1,7 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-const EMPTY = { subscriptions: {}, sessions: {} };
+const EMPTY = { subscriptions: {}, sessions: {}, subscriptionEvents: {} };
 
 class JsonStore {
   constructor(file) {

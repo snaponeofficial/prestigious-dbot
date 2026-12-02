@@ -7,16 +7,23 @@ const {
 const { TIERS, ASSETS } = require("./tiers");
 const {
   panelView,
+  helpView,
   workspaceView,
   reviewView,
   resultView,
   completedTicketView,
   deleteConfirmationView,
+  renewalReminderView,
+  renewalTicketView,
+  subscriptionEventView,
+  renewalConfirmationView,
+  renewalCompletedTicketView,
 } = require("./views");
 
 const command = new SlashCommandBuilder()
   .setName("vip")
   .setDescription("Manage VIP memberships and assets")
+  .addSubcommand((sub) => sub.setName("help").setDescription("Show the staff VIP command guide"))
   .addSubcommand((sub) => sub.setName("panel").setDescription("Post the VIP asset update panel"))
   .addSubcommand((sub) =>
     sub
@@ -37,6 +44,37 @@ const command = new SlashCommandBuilder()
       .addIntegerOption((option) =>
         option.setName("months").setDescription("Number of months").setMinValue(1).setMaxValue(24).setRequired(true),
       ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("renew")
+      .setDescription("Extend a member's existing VIP subscription")
+      .addUserOption((option) => option.setName("member").setDescription("VIP member").setRequired(true))
+      .addIntegerOption((option) =>
+        option.setName("months").setDescription("Months to add").setMinValue(1).setMaxValue(24).setRequired(true),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("upgrade")
+      .setDescription("Upgrade an active VIP subscription without changing its expiration")
+      .addUserOption((option) => option.setName("member").setDescription("VIP member").setRequired(true))
+      .addStringOption((option) =>
+        option
+          .setName("tier")
+          .setDescription("Higher membership tier")
+          .setRequired(true)
+          .addChoices(
+            { name: "Gold VIP", value: "gold" },
+            { name: "Platinum VIP", value: "platinum" },
+          ),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("expire")
+      .setDescription("Expire a VIP subscription immediately")
+      .addUserOption((option) => option.setName("member").setDescription("VIP member").setRequired(true)),
   )
   .addSubcommand((sub) =>
     sub
@@ -65,18 +103,62 @@ async function syncTierRole(member, tier, config) {
   }
 }
 
+async function removeVipRoles(member, config, reason) {
+  const roles = Object.values(config.discord.roleIds).filter((id) => member.roles.cache.has(id));
+  if (roles.length) await member.roles.remove(roles, reason);
+}
+
 function installVipFeature(client, service, config) {
+  async function postSubscriptionEvent(event, subscription = null) {
+    if (!event) return;
+    const channel = await client.channels.fetch(config.discord.resultsChannelId).catch(() => null);
+    if (channel?.isTextBased()) {
+      await channel.send(subscriptionEventView(event, subscription, config)).catch(console.error);
+    }
+  }
+
+  async function notifyRenewal(userId, subscription, months) {
+    const user = await client.users.fetch(userId).catch(() => null);
+    if (user) await user.send(renewalConfirmationView(subscription, months, config)).catch(() => {});
+  }
+
   async function reconcileVipRoles() {
     const guild = await client.guilds.fetch(config.discord.guildId);
     for (const subscription of Object.values(service.store.data.subscriptions)) {
+      if (new Date(subscription.expiresAt) <= new Date()) {
+        const event = await service.recordAutomaticExpiration(subscription.discordId, client.user.id);
+        if (event) await postSubscriptionEvent(event, subscription);
+      }
       const member = guild.members.cache.get(subscription.discordId)
         || await guild.members.fetch(subscription.discordId).catch(() => null);
       if (!member) continue;
-      if (new Date(subscription.expiresAt) > new Date()) {
+      if (service.isRoleEntitled(subscription)) {
         await syncTierRole(member, subscription.tier, config).catch(console.error);
       } else {
-        const vipRoles = Object.values(config.discord.roleIds).filter((id) => member.roles.cache.has(id));
-        if (vipRoles.length) await member.roles.remove(vipRoles, "VIP membership expired").catch(console.error);
+        await removeVipRoles(member, config, "VIP membership and grace period expired").catch(console.error);
+      }
+    }
+  }
+
+  async function sendRenewalReminders() {
+    const thresholds = [1, 3, 7];
+    for (const subscription of Object.values(service.store.data.subscriptions)) {
+      const remainingMs = new Date(subscription.expiresAt).getTime() - Date.now();
+      if (remainingMs <= 0) continue;
+      const remainingDays = remainingMs / (24 * 60 * 60 * 1000);
+      const state = subscription.reminderState?.expiry === subscription.expiresAt
+        ? subscription.reminderState
+        : { expiry: subscription.expiresAt, sent: [] };
+      const threshold = thresholds.find((days) => remainingDays <= days && !state.sent.includes(days));
+      if (!threshold) continue;
+      const user = await client.users.fetch(subscription.discordId).catch(() => null);
+      const sent = user && await user.send(renewalReminderView(subscription, config, threshold)).then(() => true).catch(() => false);
+      if (sent) {
+        for (const days of thresholds.filter((days) => days >= threshold)) {
+          if (!state.sent.includes(days)) state.sent.push(days);
+        }
+        subscription.reminderState = state;
+        await service.store.save();
       }
     }
   }
@@ -84,12 +166,13 @@ function installVipFeature(client, service, config) {
   async function expireInactiveDrafts() {
     let changed = false;
     for (const session of Object.values(service.store.data.sessions)) {
-      if (session.status !== "draft" || new Date(session.expiresAt) > new Date()) continue;
+      if (!["draft", "renewal_pending"].includes(session.status) || new Date(session.expiresAt) > new Date()) continue;
       session.status = "expired";
       changed = true;
       const channel = await client.channels.fetch(session.channelId).catch(() => null);
       if (!channel?.isTextBased()) continue;
-      await channel.send(`<@${session.discordId}> This VIP draft expired after one hour of inactivity.`).catch(() => {});
+      const label = session.kind === "renewal" ? "renewal request" : "VIP draft";
+      await channel.send(`<@${session.discordId}> This ${label} expired due to inactivity.`).catch(() => {});
       await channel.permissionOverwrites?.edit(session.discordId, { SendMessages: false }).catch(() => {});
       await channel.setName(`expired-${channel.name}`.slice(0, 100)).catch(() => {});
     }
@@ -99,13 +182,21 @@ function installVipFeature(client, service, config) {
   async function ensureCompletedTicketControls() {
     let changed = false;
     for (const session of Object.values(service.store.data.sessions)) {
-      if (!["approved", "denied", "cancelled"].includes(session.status) || session.closeControlMessageId) continue;
+      if (!["approved", "denied", "cancelled", "renewed", "renewal_denied"].includes(session.status) || session.closeControlMessageId) continue;
       const channel = await client.channels.fetch(session.channelId).catch(() => null);
       if (!channel?.isTextBased()) continue;
       const reviewerId = session.reviewedBy || session.discordId;
-      const message = await channel
-        .send(completedTicketView(session, session.status, reviewerId, config))
-        .catch(() => null);
+      const view = session.kind === "renewal"
+        ? renewalCompletedTicketView(
+          session,
+          service.getStoredSubscription(session.discordId),
+          reviewerId,
+          config,
+          session.status === "renewed",
+          session.renewalMonths || 0,
+        )
+        : completedTicketView(session, session.status, reviewerId, config);
+      const message = await channel.send(view).catch(() => null);
       if (!message) continue;
       await message.pin("VIP ticket close control").catch(() => {});
       session.closeControlMessageId = message.id;
@@ -116,9 +207,11 @@ function installVipFeature(client, service, config) {
 
   client.once("ready", () => {
     reconcileVipRoles().catch(console.error);
+    sendRenewalReminders().catch(console.error);
     expireInactiveDrafts().catch(console.error);
     ensureCompletedTicketControls().catch(console.error);
     setInterval(() => reconcileVipRoles().catch(console.error), config.discord.syncIntervalMs).unref();
+    setInterval(() => sendRenewalReminders().catch(console.error), config.discord.reminderIntervalMs).unref();
     setInterval(() => expireInactiveDrafts().catch(console.error), 60 * 1000).unref();
   });
 
@@ -127,6 +220,7 @@ function installVipFeature(client, service, config) {
       if (interaction.isChatInputCommand() && interaction.commandName === "vip") {
         if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
         const action = interaction.options.getSubcommand();
+        if (action === "help") return interaction.reply(helpView(config));
         if (action === "panel") return interaction.reply(panelView(config));
 
         const user = interaction.options.getUser("member", true);
@@ -136,21 +230,56 @@ function installVipFeature(client, service, config) {
           const months = interaction.options.getInteger("months", true);
           const subscription = await service.grant(user.id, tier, months, interaction.user.id);
           await syncTierRole(member, tier, config);
-          return interaction.reply({
+          await interaction.reply({
             content: `Granted **${TIERS[tier].label}** to ${user}. Expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>.`,
             ephemeral: true,
           });
+          await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
+          return;
+        }
+        if (action === "renew") {
+          const months = interaction.options.getInteger("months", true);
+          const subscription = await service.renew(user.id, months, interaction.user.id);
+          await syncTierRole(member, subscription.tier, config);
+          await interaction.reply({
+            content: `Renewed ${user}'s **${TIERS[subscription.tier].label}** for **${months} month${months === 1 ? "" : "s"}**. New expiration: <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>.`,
+            ephemeral: true,
+          });
+          await notifyRenewal(user.id, subscription, months);
+          await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
+          return;
+        }
+        if (action === "upgrade") {
+          const tier = interaction.options.getString("tier", true);
+          const subscription = await service.upgrade(user.id, tier, interaction.user.id);
+          await syncTierRole(member, tier, config);
+          await interaction.reply({
+            content: `Upgraded ${user} to **${TIERS[tier].label}**. Their expiration date is unchanged.`,
+            ephemeral: true,
+          });
+          await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
+          return;
+        }
+        if (action === "expire") {
+          const subscription = await service.expire(user.id, interaction.user.id);
+          await removeVipRoles(member, config, "VIP subscription manually expired");
+          await interaction.reply({ content: `Expired ${user}'s VIP subscription and removed their VIP roles.`, ephemeral: true });
+          await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
+          return;
         }
         if (action === "revoke") {
-          await service.revoke(user.id);
-          const roles = Object.values(config.discord.roleIds).filter((id) => member.roles.cache.has(id));
-          if (roles.length) await member.roles.remove(roles, "VIP membership revoked");
-          return interaction.reply({ content: `Revoked VIP access from ${user}.`, ephemeral: true });
+          const event = await service.revoke(user.id, interaction.user.id);
+          await removeVipRoles(member, config, "VIP membership revoked");
+          await interaction.reply({ content: `Revoked VIP access from ${user}.`, ephemeral: true });
+          await postSubscriptionEvent(event, null);
+          return;
         }
-        const subscription = service.getSubscription(user.id);
+        const subscription = service.getStoredSubscription(user.id);
+        const active = service.getSubscription(user.id);
+        const roleGrace = !active && service.isRoleEntitled(subscription);
         return interaction.reply({
           content: subscription
-            ? `${user}: **${TIERS[subscription.tier].label}**, expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>, ${Object.keys(subscription.assets).length} approved asset(s).`
+            ? `${user}: **${TIERS[subscription.tier].label}**, ${active ? "active" : roleGrace ? "expired (role grace active)" : "expired"}, expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>, ${Object.keys(subscription.assets || {}).length} approved asset(s).`
             : `${user} has no active VIP membership.`,
           ephemeral: true,
         });
@@ -158,6 +287,30 @@ function installVipFeature(client, service, config) {
 
       if (!interaction.isButton() || !interaction.customId.startsWith("vip:")) return;
       const [, action, assetType] = interaction.customId.split(":");
+
+      if (action === "renew-request") {
+        const subscription = service.getStoredSubscription(interaction.user.id);
+        if (!subscription) return interaction.reply({ content: "No VIP subscription was found for your Discord account.", ephemeral: true });
+        const existing = service.getOpenRenewalSession(interaction.user.id);
+        if (existing) return interaction.reply({ content: `You already have an open renewal request in <#${existing.channelId}>.`, ephemeral: true });
+        await interaction.deferReply({ ephemeral: true });
+        const guild = await client.guilds.fetch(config.discord.guildId);
+        const channel = await guild.channels.create({
+          name: `renew-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 90),
+          type: ChannelType.GuildText,
+          ...(config.discord.categoryId ? { parent: config.discord.categoryId } : {}),
+          permissionOverwrites: [
+            { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+            { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+            { id: config.discord.staffRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+            { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ReadMessageHistory] },
+          ],
+          reason: `VIP renewal request by ${interaction.user.tag}`,
+        });
+        const session = await service.createRenewalSession(channel.id, interaction.user.id);
+        await channel.send(renewalTicketView(session, subscription, config));
+        return interaction.editReply(`Your renewal ticket is ready: ${channel}`);
+      }
 
       if (action === "request") {
         const check = service.canOpenSession(interaction.user.id);
@@ -185,9 +338,46 @@ function installVipFeature(client, service, config) {
       const ownsSession = session.discordId === interaction.user.id;
       const canCloseTicket = ownsSession || isStaff(interaction.member, config);
 
+      if (action === "renew" && session.kind === "renewal") {
+        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
+        const months = Number(assetType);
+        if (![1, 3, 6].includes(months)) return interaction.reply({ content: "Invalid renewal period.", ephemeral: true });
+        const subscription = await service.renew(session.discordId, months, interaction.user.id);
+        const member = await interaction.guild.members.fetch(session.discordId).catch(() => null);
+        if (member) await syncTierRole(member, subscription.tier, config);
+        session.status = "renewed";
+        session.reviewedBy = interaction.user.id;
+        session.reviewedAt = new Date().toISOString();
+        session.renewalMonths = months;
+        await interaction.update(renewalCompletedTicketView(session, subscription, interaction.user.id, config, true, months));
+        await interaction.message.pin("VIP renewal close control").catch(() => {});
+        session.closeControlMessageId = interaction.message.id;
+        await service.store.save();
+        await interaction.channel.permissionOverwrites.edit(session.discordId, { SendMessages: false });
+        await interaction.channel.setName(`renewed-${interaction.channel.name}`.slice(0, 100));
+        await notifyRenewal(session.discordId, subscription, months);
+        await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
+        return;
+      }
+
+      if (action === "renew-deny" && session.kind === "renewal") {
+        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
+        session.status = "renewal_denied";
+        session.reviewedBy = interaction.user.id;
+        session.reviewedAt = new Date().toISOString();
+        const subscription = service.getStoredSubscription(session.discordId);
+        await interaction.update(renewalCompletedTicketView(session, subscription, interaction.user.id, config, false));
+        await interaction.message.pin("VIP renewal close control").catch(() => {});
+        session.closeControlMessageId = interaction.message.id;
+        await service.store.save();
+        await interaction.channel.permissionOverwrites.edit(session.discordId, { SendMessages: false });
+        await interaction.channel.setName(`denied-${interaction.channel.name}`.slice(0, 100));
+        return;
+      }
+
       if (action === "close") {
         if (!canCloseTicket) return interaction.reply({ content: "Only the requester or staff can close this ticket.", ephemeral: true });
-        if (!["approved", "denied", "cancelled", "expired"].includes(session.status)) {
+        if (!["approved", "denied", "cancelled", "expired", "renewed", "renewal_denied"].includes(session.status)) {
           return interaction.reply({ content: "This ticket must be completed before it can be closed.", ephemeral: true });
         }
         return interaction.reply(deleteConfirmationView());
@@ -198,7 +388,7 @@ function installVipFeature(client, service, config) {
       }
       if (action === "delete-confirm") {
         if (!canCloseTicket) return interaction.reply({ content: "You cannot manage this ticket.", ephemeral: true });
-        if (!["approved", "denied", "cancelled", "expired"].includes(session.status)) {
+        if (!["approved", "denied", "cancelled", "expired", "renewed", "renewal_denied"].includes(session.status)) {
           return interaction.reply({ content: "This ticket is not ready to close.", ephemeral: true });
         }
         session.channelClosedAt = new Date().toISOString();

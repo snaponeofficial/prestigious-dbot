@@ -15,6 +15,7 @@ async function fixture(t) {
     store,
     service: new VipService(store, {
       api: { publicBaseUrl: "https://vip.example.test" },
+      discord: { roleGraceMs: 24 * 60 * 60 * 1000 },
       paths: { uploads: path.join(directory, "uploads") },
     }),
   };
@@ -62,4 +63,30 @@ test("rebuilds media URLs after the public host changes", async (t) => {
     url,
     "https://vip.example.test/media/123456789012345678/channel-id/welcome.gif",
   );
+});
+
+test("renews, upgrades, expires, and audits a subscription without losing assets", async (t) => {
+  const { store, service } = await fixture(t);
+  const discordId = "123456789012345678";
+  const granted = await service.grant(discordId, "bronze", 1, "staff-id");
+  granted.assets.welcomeBanner = { url: "https://vip.example.test/media/banner.gif" };
+  await store.save();
+
+  await assert.rejects(() => service.grant(discordId, "bronze", 1, "staff-id"), /already has an active/);
+  const renewed = await service.renew(discordId, 2, "staff-id");
+  assert.equal(renewed.tier, "bronze");
+  assert.ok(renewed.assets.welcomeBanner);
+
+  const upgraded = await service.upgrade(discordId, "gold", "staff-id");
+  assert.equal(upgraded.tier, "gold");
+  const expiryBeforeManualExpiration = upgraded.expiresAt;
+
+  const expired = await service.expire(discordId, "staff-id");
+  assert.notEqual(expired.expiresAt, expiryBeforeManualExpiration);
+  assert.equal(service.getSubscription(discordId), null);
+  assert.equal(service.isRoleEntitled(expired), false);
+  assert.ok(expired.assets.welcomeBanner);
+
+  const eventTypes = Object.values(store.data.subscriptionEvents).map((event) => event.type);
+  assert.deepEqual(eventTypes, ["grant", "renew", "upgrade", "expire"]);
 });

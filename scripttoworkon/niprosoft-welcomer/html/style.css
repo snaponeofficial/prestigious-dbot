@@ -84,24 +84,24 @@ body {
 }
 
 .tier-bronze {
-    --tier-primary: #d89154;
-    --tier-light: #ffe0bd;
-    --tier-dark: #74391f;
-    --tier-glow: rgba(216, 145, 84, 0.5);
+    --tier-primary: #cd7f32;
+    --tier-light: #f2c18d;
+    --tier-dark: #71370f;
+    --tier-glow: rgba(205, 127, 50, 0.62);
 }
 
 .tier-gold {
-    --tier-primary: #ffc928;
-    --tier-light: #fff2a8;
-    --tier-dark: #b46a00;
-    --tier-glow: rgba(255, 190, 24, 0.58);
+    --tier-primary: #ffd700;
+    --tier-light: #fff3a3;
+    --tier-dark: #b8860b;
+    --tier-glow: rgba(255, 215, 0, 0.65);
 }
 
 .tier-platinum {
-    --tier-primary: #bda7ff;
-    --tier-light: #f3efff;
-    --tier-dark: #6243c7;
-    --tier-glow: rgba(155, 116, 255, 0.62);
+    --tier-primary: #e5e4e2;
+    --tier-light: #ffffff;
+    --tier-dark: #82909e;
+    --tier-glow: rgba(229, 228, 226, 0.7);
 }
 
 .card-shine {

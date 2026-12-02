@@ -37,6 +37,8 @@ module.exports = {
     staffRoleId: required("VIP_STAFF_ROLE_ID"),
     resultsChannelId: required("VIP_RESULTS_CHANNEL_ID"),
     syncIntervalMs: Math.max(15, Number(optional("VIP_SYNC_INTERVAL_SECONDS", "60"))) * 1000,
+    reminderIntervalMs: Math.max(5, Number(optional("VIP_REMINDER_INTERVAL_MINUTES", "60"))) * 60 * 1000,
+    roleGraceMs: Math.max(0, Number(optional("VIP_GRACE_PERIOD_HOURS", "24"))) * 60 * 60 * 1000,
     roleIds: {
       bronze: required("VIP_BRONZE_ROLE_ID"),
       gold: required("VIP_GOLD_ROLE_ID"),

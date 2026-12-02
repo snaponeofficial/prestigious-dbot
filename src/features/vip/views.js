@@ -69,6 +69,59 @@ function panelView(config) {
   };
 }
 
+function helpView(config) {
+  const embed = brandedEmbed(config)
+    .setTitle("VIP Staff Command Guide")
+    .setDescription("Staff-only reference for managing VIP subscriptions, assets, renewals, and tickets.")
+    .addFields(
+      {
+        name: "Membership commands",
+        value: [
+          "`/vip grant` - Create a new or restart an expired subscription.",
+          "`/vip renew` - Add months while keeping the current tier and assets.",
+          "`/vip upgrade` - Move an active member to a higher tier without changing expiry.",
+          "`/vip expire` - End access immediately and remove VIP roles.",
+          "`/vip revoke` - Permanently remove the subscription record and roles.",
+          "`/vip status` - Check tier, expiry, grace status, and approved asset count.",
+        ].join("\n"),
+      },
+      {
+        name: "Asset and ticket commands",
+        value: [
+          "`/vip panel` - Post the member-facing VIP asset update panel.",
+          "`/vip help` - Show this staff command guide.",
+          "**Approve / Deny** - Review submitted assets inside a private ticket.",
+          "**Close Ticket** - Permanently delete a completed ticket after confirmation.",
+        ].join("\n"),
+      },
+      {
+        name: "Recommended usage",
+        value: [
+          "New customer -> `/vip grant`",
+          "Same tier payment -> `/vip renew`",
+          "Higher tier purchase -> `/vip upgrade`, then `/vip renew` if months were also purchased",
+          "Temporary end of access -> `/vip expire`",
+          "Permanent removal -> `/vip revoke`",
+        ].join("\n"),
+      },
+      {
+        name: "Automatic behavior",
+        value: [
+          "Roles synchronize automatically on the configured interval.",
+          "Renewal reminders are sent 7 days, 3 days, and 1 day before expiry.",
+          "Natural expiry disables in-game assets immediately; role grace follows server configuration.",
+          "Renewal preserves approved assets and restores the correct role.",
+          "All subscription actions are recorded in the results channel and MySQL audit history.",
+        ].join("\n"),
+      },
+    )
+    .setFooter(footer(config, "Staff only"))
+    .setTimestamp();
+
+  if (config.brand.iconUrl) embed.setThumbnail(config.brand.iconUrl);
+  return { embeds: [embed], ephemeral: true };
+}
+
 function workspaceView(session, config) {
   const permitted = TIERS[session.tier].assets;
   const lines = permitted.map((key) => {
@@ -223,11 +276,138 @@ function deleteConfirmationView() {
   };
 }
 
+function renewalReminderView(subscription, config, daysRemaining) {
+  const expiresUnix = Math.floor(new Date(subscription.expiresAt).getTime() / 1000);
+  return {
+    embeds: [
+      brandedEmbed(config, 0xf2c94c)
+        .setTitle("VIP Subscription Renewal Reminder")
+        .setDescription(
+          `Your **${TIERS[subscription.tier].label}** subscription expires <t:${expiresUnix}:R> (<t:${expiresUnix}:F>).\n\nYour approved media will be preserved. Renew to keep your Discord role and in-game VIP access active.`,
+        )
+        .setFooter(footer(config, `${daysRemaining}-day renewal reminder`)),
+    ],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("vip:renew-request")
+          .setLabel("Request Renewal")
+          .setEmoji("🔄")
+          .setStyle(ButtonStyle.Primary),
+      ),
+    ],
+  };
+}
+
+function renewalTicketView(session, subscription, config) {
+  const expiresUnix = Math.floor(new Date(subscription.expiresAt).getTime() / 1000);
+  return {
+    content: `<@${session.discordId}> <@&${config.discord.staffRoleId}>`,
+    embeds: [
+      brandedEmbed(config, 0xf2c94c)
+        .setTitle("VIP Renewal Request")
+        .setDescription(
+          `**Application:** \`${session.applicationId}\`\n**Member:** <@${session.discordId}>\n**Current tier:** ${TIERS[subscription.tier].label}\n**Current expiration:** <t:${expiresUnix}:F>\n\nAfter confirming payment, staff can select the purchased renewal period below.`,
+        )
+        .setFooter(footer(config, "Staff confirmation required"))
+        .setTimestamp(),
+    ],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("vip:renew:1").setLabel("Renew 1 Month").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("vip:renew:3").setLabel("Renew 3 Months").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("vip:renew:6").setLabel("Renew 6 Months").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("vip:renew-deny").setLabel("Deny").setStyle(ButtonStyle.Danger),
+      ),
+    ],
+  };
+}
+
+function subscriptionEventView(event, subscription, config) {
+  const labels = {
+    grant: "Subscription Granted",
+    renew: "Subscription Renewed",
+    upgrade: "Subscription Upgraded",
+    expire: "Subscription Expired",
+    revoke: "Subscription Revoked",
+  };
+  const activeTier = subscription?.tier || event.tierTo || event.tierFrom;
+  const expiry = event.newExpiresAt
+    ? `<t:${Math.floor(new Date(event.newExpiresAt).getTime() / 1000)}:F>`
+    : "No active expiration";
+  return {
+    embeds: [
+      brandedEmbed(config, event.type === "revoke" || event.type === "expire" ? 0xed4245 : 0x57f287)
+        .setTitle(labels[event.type] || "VIP Subscription Updated")
+        .setDescription(
+          [
+            `**Member:** <@${event.discordId}>`,
+            `**Action:** ${event.type.toUpperCase()}`,
+            `**Tier:** ${activeTier ? TIERS[activeTier].label : "None"}`,
+            event.tierFrom && event.tierTo && event.tierFrom !== event.tierTo
+              ? `**Tier change:** ${TIERS[event.tierFrom].label} → ${TIERS[event.tierTo].label}`
+              : null,
+            `**Expiration:** ${expiry}`,
+            `**Staff:** <@${event.actorId}>`,
+            `**Event ID:** \`${event.eventId}\``,
+          ].filter(Boolean).join("\n"),
+        )
+        .setFooter(footer(config, "VIP Subscription Audit"))
+        .setTimestamp(new Date(event.createdAt)),
+    ],
+  };
+}
+
+function renewalConfirmationView(subscription, months, config) {
+  const expiresUnix = Math.floor(new Date(subscription.expiresAt).getTime() / 1000);
+  return {
+    embeds: [
+      brandedEmbed(config, 0x57f287)
+        .setTitle("VIP Subscription Renewed")
+        .setDescription(
+          `Your **${TIERS[subscription.tier].label}** subscription was renewed for **${months} month${months === 1 ? "" : "s"}**.\n\nNew expiration: <t:${expiresUnix}:F>`,
+        )
+        .setFooter(footer(config, "Thank you for renewing"))
+        .setTimestamp(),
+    ],
+  };
+}
+
+function renewalCompletedTicketView(session, subscription, staffId, config, approved, months = 0) {
+  const expiresUnix = subscription ? Math.floor(new Date(subscription.expiresAt).getTime() / 1000) : null;
+  const tier = subscription?.tier || session.tier;
+  return {
+    content: `<@${session.discordId}> Your renewal request was **${approved ? "approved" : "denied"}** by <@${staffId}>.`,
+    embeds: [
+      brandedEmbed(config, approved ? 0x57f287 : 0xed4245)
+        .setTitle(approved ? "VIP Renewal Completed" : "VIP Renewal Denied")
+        .setDescription(
+          approved
+            ? `**Subscription:** ${TIERS[tier].label}\n**Renewal period:** ${months} month${months === 1 ? "" : "s"}\n**New expiration:** ${expiresUnix ? `<t:${expiresUnix}:F>` : "Subscription record unavailable"}`
+            : "No subscription changes were applied.",
+        )
+        .setFooter(footer(config, `Application ${session.applicationId}`))
+        .setTimestamp(),
+    ],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("vip:close").setLabel("Close Ticket").setEmoji("🔒").setStyle(ButtonStyle.Secondary),
+      ),
+    ],
+  };
+}
+
 module.exports = {
   panelView,
+  helpView,
   workspaceView,
   reviewView,
   resultView,
   completedTicketView,
   deleteConfirmationView,
+  renewalReminderView,
+  renewalTicketView,
+  subscriptionEventView,
+  renewalConfirmationView,
+  renewalCompletedTicketView,
 };

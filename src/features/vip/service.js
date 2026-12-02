@@ -5,6 +5,7 @@ const { TIERS, ASSETS } = require("./tiers");
 
 const DRAFT_TTL_MS = 60 * 60 * 1000;
 const UPDATE_COOLDOWN_MS = 4 * 60 * 60 * 1000;
+const TIER_RANK = { bronze: 1, gold: 2, platinum: 3 };
 
 class VipService {
   constructor(store, config) {
@@ -16,6 +17,34 @@ class VipService {
     const subscription = this.store.data.subscriptions[discordId];
     if (!subscription || new Date(subscription.expiresAt) <= new Date()) return null;
     return subscription;
+  }
+
+  getStoredSubscription(discordId) {
+    return this.store.data.subscriptions[discordId] || null;
+  }
+
+  isRoleEntitled(subscription) {
+    if (!subscription) return false;
+    if (subscription.graceWaived) return false;
+    return new Date(subscription.expiresAt).getTime() + this.config.discord.roleGraceMs > Date.now();
+  }
+
+  recordSubscriptionEvent(type, discordId, actorId, before, after, metadata = {}) {
+    const eventId = crypto.randomUUID();
+    this.store.data.subscriptionEvents ||= {};
+    this.store.data.subscriptionEvents[eventId] = {
+      eventId,
+      type,
+      discordId,
+      actorId,
+      tierFrom: before?.tier || null,
+      tierTo: after?.tier || null,
+      previousExpiresAt: before?.expiresAt || null,
+      newExpiresAt: after?.expiresAt || null,
+      metadata,
+      createdAt: new Date().toISOString(),
+    };
+    return this.store.data.subscriptionEvents[eventId];
   }
 
   getAssetUrl(asset) {
@@ -37,9 +66,10 @@ class VipService {
 
   async grant(discordId, tier, months, grantedBy) {
     if (!TIERS[tier]) throw new Error("Unknown VIP tier.");
-    const current = this.getSubscription(discordId);
     const previous = this.store.data.subscriptions[discordId];
-    const base = current && new Date(current.expiresAt) > new Date() ? new Date(current.expiresAt) : new Date();
+    if (this.getSubscription(discordId)) throw new Error("This member already has an active VIP subscription. Use /vip renew or /vip upgrade.");
+    const before = previous ? structuredClone(previous) : null;
+    const base = new Date();
     base.setUTCMonth(base.getUTCMonth() + months);
     this.store.data.subscriptions[discordId] = {
       discordId,
@@ -47,15 +77,117 @@ class VipService {
       expiresAt: base.toISOString(),
       grantedBy,
       assets: previous?.assets || {},
+      graceWaived: false,
+      reminderState: { expiry: base.toISOString(), sent: [] },
       updatedAt: new Date().toISOString(),
     };
+    const event = this.recordSubscriptionEvent("grant", discordId, grantedBy, before, this.store.data.subscriptions[discordId], { months });
+    this.store.data.subscriptions[discordId].lastEventId = event.eventId;
     await this.store.save();
     return this.store.data.subscriptions[discordId];
   }
 
-  async revoke(discordId) {
+  async renew(discordId, months, renewedBy) {
+    const subscription = this.getStoredSubscription(discordId);
+    if (!subscription) throw new Error("This member has no subscription history. Use /vip grant first.");
+    const before = structuredClone(subscription);
+    const base = new Date(subscription.expiresAt) > new Date() ? new Date(subscription.expiresAt) : new Date();
+    base.setUTCMonth(base.getUTCMonth() + months);
+    subscription.expiresAt = base.toISOString();
+    subscription.reminderState = { expiry: subscription.expiresAt, sent: [] };
+    subscription.graceWaived = false;
+    subscription.updatedAt = new Date().toISOString();
+    subscription.renewedBy = renewedBy;
+    const event = this.recordSubscriptionEvent("renew", discordId, renewedBy, before, subscription, { months });
+    subscription.lastEventId = event.eventId;
+    await this.store.save();
+    return subscription;
+  }
+
+  async upgrade(discordId, tier, upgradedBy) {
+    if (!TIERS[tier]) throw new Error("Unknown VIP tier.");
+    const subscription = this.getSubscription(discordId);
+    if (!subscription) throw new Error("Only an active subscription can be upgraded. Renew it first.");
+    if (TIER_RANK[tier] <= TIER_RANK[subscription.tier]) throw new Error("Choose a tier higher than the member's current tier.");
+    const before = structuredClone(subscription);
+    subscription.tier = tier;
+    subscription.updatedAt = new Date().toISOString();
+    subscription.upgradedBy = upgradedBy;
+    const event = this.recordSubscriptionEvent("upgrade", discordId, upgradedBy, before, subscription);
+    subscription.lastEventId = event.eventId;
+    await this.store.save();
+    return subscription;
+  }
+
+  async expire(discordId, expiredBy) {
+    const subscription = this.getStoredSubscription(discordId);
+    if (!subscription) throw new Error("This member has no subscription to expire.");
+    const before = structuredClone(subscription);
+    subscription.expiresAt = new Date().toISOString();
+    subscription.graceWaived = true;
+    subscription.updatedAt = subscription.expiresAt;
+    subscription.expiredBy = expiredBy;
+    const event = this.recordSubscriptionEvent("expire", discordId, expiredBy, before, subscription);
+    subscription.lastEventId = event.eventId;
+    await this.store.save();
+    return subscription;
+  }
+
+  async revoke(discordId, revokedBy) {
+    const subscription = this.getStoredSubscription(discordId);
+    if (!subscription) throw new Error("This member has no subscription to revoke.");
+    const event = this.recordSubscriptionEvent("revoke", discordId, revokedBy, structuredClone(subscription), null);
     delete this.store.data.subscriptions[discordId];
     await this.store.save();
+    return event;
+  }
+
+  async markReminderSent(discordId, threshold) {
+    const subscription = this.getStoredSubscription(discordId);
+    if (!subscription) return;
+    if (subscription.reminderState?.expiry !== subscription.expiresAt) {
+      subscription.reminderState = { expiry: subscription.expiresAt, sent: [] };
+    }
+    if (!subscription.reminderState.sent.includes(threshold)) subscription.reminderState.sent.push(threshold);
+    await this.store.save();
+  }
+
+  async recordAutomaticExpiration(discordId, actorId) {
+    const subscription = this.getStoredSubscription(discordId);
+    if (!subscription || new Date(subscription.expiresAt) > new Date()) return null;
+    if (subscription.expiryEventRecordedFor === subscription.expiresAt) return null;
+    const snapshot = structuredClone(subscription);
+    const event = this.recordSubscriptionEvent("expire", discordId, actorId, snapshot, snapshot, { automatic: true });
+    subscription.expiryEventRecordedFor = subscription.expiresAt;
+    subscription.lastEventId = event.eventId;
+    subscription.updatedAt = new Date().toISOString();
+    await this.store.save();
+    return event;
+  }
+
+  getOpenRenewalSession(discordId) {
+    return Object.values(this.store.data.sessions).find(
+      (session) => session.kind === "renewal" && session.discordId === discordId && session.status === "renewal_pending",
+    );
+  }
+
+  async createRenewalSession(channelId, discordId) {
+    const subscription = this.getStoredSubscription(discordId);
+    if (!subscription) throw new Error("No VIP subscription was found.");
+    const session = {
+      applicationId: crypto.randomUUID(),
+      kind: "renewal",
+      channelId,
+      discordId,
+      tier: subscription.tier,
+      status: "renewal_pending",
+      assets: {},
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+    this.store.data.sessions[channelId] = session;
+    await this.store.save();
+    return session;
   }
 
   getSessionByUser(discordId) {

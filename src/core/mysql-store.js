@@ -1,6 +1,6 @@
 const mysql = require("mysql2/promise");
 
-const EMPTY = { subscriptions: {}, sessions: {} };
+const EMPTY = { subscriptions: {}, sessions: {}, subscriptionEvents: {} };
 
 function parsePayload(value) {
   if (!value) return {};
@@ -38,13 +38,15 @@ class MySqlStore {
   async load() {
     await this.connect();
     try {
-      const [[subscriptions], [sessions]] = await Promise.all([
+      const [[subscriptions], [sessions], [events]] = await Promise.all([
         this.pool.query("SELECT discord_id, payload FROM vip_subscriptions"),
         this.pool.query("SELECT channel_id, payload FROM vip_sessions"),
+        this.pool.query("SELECT event_id, payload FROM vip_subscription_events ORDER BY created_at"),
       ]);
       const next = structuredClone(EMPTY);
       for (const row of subscriptions) next.subscriptions[row.discord_id] = parsePayload(row.payload);
       for (const row of sessions) next.sessions[row.channel_id] = parsePayload(row.payload);
+      for (const row of events) next.subscriptionEvents[row.event_id] = parsePayload(row.payload);
       this.data = next;
     } catch (error) {
       if (error.code === "ER_NO_SUCH_TABLE") {
@@ -88,6 +90,27 @@ class MySqlStore {
               session.status,
               session.expiresAt ? new Date(session.expiresAt) : null,
               JSON.stringify(session),
+            ],
+          );
+        }
+
+        for (const [eventId, event] of Object.entries(this.data.subscriptionEvents || {})) {
+          await connection.execute(
+            `INSERT INTO vip_subscription_events
+              (event_id, discord_id, event_type, tier_from, tier_to, previous_expires_at, new_expires_at, actor_id, payload, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE payload = VALUES(payload)`,
+            [
+              eventId,
+              event.discordId,
+              event.type,
+              event.tierFrom || null,
+              event.tierTo || null,
+              event.previousExpiresAt ? new Date(event.previousExpiresAt) : null,
+              event.newExpiresAt ? new Date(event.newExpiresAt) : null,
+              event.actorId || null,
+              JSON.stringify(event),
+              new Date(event.createdAt),
             ],
           );
         }

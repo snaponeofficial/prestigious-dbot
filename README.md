@@ -6,7 +6,7 @@ A modular Discord bot for managing subscription-gated FiveM assets. The first fe
 
 - Bronze, Gold, and Platinum subscriptions with separate Discord roles.
 - `/vip panel` posts the **Request Update** panel.
-- `/vip grant`, `/vip revoke`, and `/vip status` staff commands.
+- `/vip help` staff command guide plus `/vip grant`, `/vip renew`, `/vip upgrade`, `/vip expire`, `/vip revoke`, and `/vip status` administration commands.
 - One private upload workspace per member.
 - Banner validation: GIF, PNG, or JPG, up to 12 MB.
 - Audio validation: MP3 up to 5 MB. Longer tracks are cut off when the in-game welcome card closes.
@@ -14,6 +14,8 @@ A modular Discord bot for managing subscription-gated FiveM assets. The first fe
 - Permanent approval/denial audit embeds in a configured results channel.
 - MySQL-backed subscriptions and application history for production deployments.
 - Immediate tier-role updates plus automatic role reconciliation every minute.
+- Seven-day, three-day, and one-day renewal reminders with private renewal tickets.
+- Permanent subscription-event auditing for grants, renewals, upgrades, expirations, and revocations.
 - Draft expiration metadata (one hour) and persistent JSON storage.
 - Authenticated API consumed by `niprosoft-welcomer`.
 - Existing Lua entries remain available if the bot API is offline or a member has no approved API asset.
@@ -66,6 +68,8 @@ OneSync is not required for Discord role synchronization. The Discord bot owns r
    DB_NAME=prestigious_vip
    DB_CONNECTION_LIMIT=5
    VIP_SYNC_INTERVAL_SECONDS=60
+   VIP_REMINDER_INTERVAL_MINUTES=60
+   VIP_GRACE_PERIOD_HOURS=24
    ```
 
 4. If you already used JSON storage, migrate it before starting the bot in MySQL mode:
@@ -76,7 +80,11 @@ OneSync is not required for Discord role synchronization. The Discord bot owns r
 
 5. Start the bot normally with `npm start`.
 
-Grants, tier changes, renewals, and revocations update Discord immediately. The reconciliation loop runs every 60 seconds by default: active members receive the correct single tier role, expired members lose every VIP tier role, and a subscription renewed before or after expiry keeps or restores the correct role. Approved FiveM asset metadata remains attached to the subscription when it is renewed.
+Grants, tier changes, renewals, and revocations update Discord immediately. The reconciliation loop runs every 60 seconds by default: active members receive the correct single tier role, members beyond the configured expiry grace period lose every VIP tier role, and a subscription renewed before or after expiry keeps or restores the correct role. Approved FiveM asset metadata remains attached to the subscription when it is renewed.
+
+Use `/vip grant` only for a new or previously expired membership, `/vip renew` to add months without changing the tier, and `/vip upgrade` to move an active member to a higher tier without changing their expiration date. `/vip expire` ends access immediately; `/vip revoke` removes the subscription record entirely.
+
+Members receive DM reminders seven, three, and one day before expiry. **Request Renewal** opens a private ticket where staff can confirm a one-, three-, or six-month renewal. Natural expiry disables FiveM asset access immediately while the Discord role remains during the configurable grace period. Renewing during or after expiry restores the correct role and preserves all approved assets. Re-run `db/install.sql` after upgrading an existing installation so the `vip_subscription_events` audit table is created.
 
 ## Same-host FiveM setup
 
