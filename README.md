@@ -12,6 +12,8 @@ A modular Discord bot for managing subscription-gated FiveM assets. The first fe
 - Audio validation: MP3, up to 5 MB and 5 seconds.
 - Staff approval/denial and a four-hour post-approval cooldown.
 - Permanent approval/denial audit embeds in a configured results channel.
+- MySQL-backed subscriptions and application history for production deployments.
+- Immediate tier-role updates plus automatic role reconciliation every minute.
 - Draft expiration metadata (one hour) and persistent JSON storage.
 - Authenticated API consumed by `niprosoft-welcomer`.
 - Existing Lua entries remain available if the bot API is offline or a member has no approved API asset.
@@ -43,7 +45,38 @@ Discord does not support file inputs inside its modal dialogs. The bot therefore
 
 Create a staff-visible text channel such as `VIP-UPDATE-RESULTS`, copy its channel ID, and set `VIP_RESULTS_CHANNEL_ID` in `.env`. The bot needs View Channel, Send Messages, Embed Links, and Attach Files permissions there. Each review posts its application ID, member, tier, reviewer, asset links, decision, and banner preview.
 
+Set `BRAND_FOOTER=NextGenRP` (or your preferred network name) to control the small footer shown at the bottom of VIP embeds. Completed ticket summaries include a pinned **Close Ticket** button. The requester or staff must confirm before the bot permanently deletes the ticket channel; approved media remains stored and active.
+
 Guild slash commands are registered automatically at startup, so they normally appear within seconds.
+
+## MySQL installation and role synchronization
+
+OneSync is not required for Discord role synchronization. The Discord bot owns role changes, while MySQL stores subscriptions, expiry dates, approved assets, and ticket history durably.
+
+1. Import `db/install.sql` into MySQL or MariaDB.
+2. Create a dedicated database user using the commented commands at the top of that file, with a strong password.
+3. Configure `.env`:
+
+   ```env
+   STORAGE_DRIVER=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_USER=prestigious_vip
+   DB_PASSWORD=your-strong-database-password
+   DB_NAME=prestigious_vip
+   DB_CONNECTION_LIMIT=5
+   VIP_SYNC_INTERVAL_SECONDS=60
+   ```
+
+4. If you already used JSON storage, migrate it before starting the bot in MySQL mode:
+
+   ```powershell
+   npm run migrate:mysql
+   ```
+
+5. Start the bot normally with `npm start`.
+
+Grants, tier changes, renewals, and revocations update Discord immediately. The reconciliation loop runs every 60 seconds by default: active members receive the correct single tier role, expired members lose every VIP tier role, and a subscription renewed before or after expiry keeps or restores the correct role. Approved FiveM asset metadata remains attached to the subscription when it is renewed.
 
 ## Same-host FiveM setup
 

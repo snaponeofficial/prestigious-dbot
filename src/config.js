@@ -36,10 +36,22 @@ module.exports = {
     categoryId: optional("VIP_CATEGORY_ID"),
     staffRoleId: required("VIP_STAFF_ROLE_ID"),
     resultsChannelId: required("VIP_RESULTS_CHANNEL_ID"),
+    syncIntervalMs: Math.max(15, Number(optional("VIP_SYNC_INTERVAL_SECONDS", "60"))) * 1000,
     roleIds: {
       bronze: required("VIP_BRONZE_ROLE_ID"),
       gold: required("VIP_GOLD_ROLE_ID"),
       platinum: required("VIP_PLATINUM_ROLE_ID"),
+    },
+  },
+  storage: {
+    driver: optional("STORAGE_DRIVER", "json").toLowerCase(),
+    mysql: {
+      host: optional("DB_HOST", "127.0.0.1"),
+      port: Number(optional("DB_PORT", "3306")),
+      user: optional("DB_USER"),
+      password: optional("DB_PASSWORD"),
+      database: optional("DB_NAME"),
+      connectionLimit: Number(optional("DB_CONNECTION_LIMIT", "5")),
     },
   },
   api: {
@@ -52,6 +64,7 @@ module.exports = {
     serverName: optional("SERVER_NAME", "Next Gen RP"),
     color: Number.parseInt(optional("BRAND_COLOR", "9B22D3"), 16),
     iconUrl: optional("BRAND_ICON_URL"),
+    footer: optional("BRAND_FOOTER", "NextGenRP"),
   },
   paths: {
     data: path.join(root, "data", "store.json"),

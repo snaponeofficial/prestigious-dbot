@@ -2,7 +2,8 @@ Config = {}
 
 -- Legacy local entries still work as a fallback. New VIP assets are loaded from
 -- the Discord bot API using server-only convars (see README.md).
-Config.ApiCacheTime = 60000
+-- Keep API results briefly so newly approved media is visible quickly.
+Config.ApiCacheTime = 10000
 
 Config.WelcomeData = {
     ["discord:"] = { 

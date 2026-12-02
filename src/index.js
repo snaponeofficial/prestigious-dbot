@@ -1,13 +1,20 @@
 const { Client, GatewayIntentBits, REST, Routes } = require("discord.js");
 const config = require("./config");
 const { JsonStore } = require("./core/store");
+const { MySqlStore } = require("./core/mysql-store");
 const { VipService } = require("./features/vip/service");
 const { command, installVipFeature } = require("./features/vip");
 const { startApi } = require("./api");
 
 async function main() {
-  const store = new JsonStore(config.paths.data);
+  if (!["json", "mysql"].includes(config.storage.driver)) {
+    throw new Error("STORAGE_DRIVER must be either json or mysql");
+  }
+  const store = config.storage.driver === "mysql"
+    ? new MySqlStore(config.storage.mysql)
+    : new JsonStore(config.paths.data);
   await store.load();
+  console.log(`VIP storage connected using ${config.storage.driver}.`);
   const vipService = new VipService(store, config);
 
   const client = new Client({

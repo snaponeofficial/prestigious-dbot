@@ -6,62 +6,81 @@ const {
 } = require("discord.js");
 const { TIERS, ASSETS } = require("./tiers");
 
-function panelView(config) {
+function brandedEmbed(config, color = config.brand.color) {
   const icon = config.brand.iconUrl;
-  const embed = new EmbedBuilder()
-    .setColor(config.brand.color)
-    .setAuthor({ name: config.brand.serverName, ...(icon ? { iconURL: icon } : {}) })
+  return new EmbedBuilder()
+    .setColor(color)
+    .setAuthor({ name: config.brand.serverName, ...(icon ? { iconURL: icon } : {}) });
+}
+
+function footer(config, suffix) {
+  return { text: suffix ? `${config.brand.footer}  •  ${suffix}` : config.brand.footer };
+}
+
+function panelView(config) {
+  const embed = brandedEmbed(config)
     .setTitle("VIP Asset Update")
     .setDescription(
-      `Manage your VIP assets for **${config.brand.serverName}**. Update welcome and death-cam media based on your active subscription tier.`,
+      `Manage your custom VIP media for **${config.brand.serverName}**. Your available uploads are based on your active subscription tier.`,
     )
     .addFields(
       {
         name: "Subscription tiers",
-        value: "• **Bronze** — Welcome Banner\n• **Gold** — Welcome Banner + Welcome Music\n• **Platinum** — All four assets",
+        value: [
+          "`BRONZE`  Welcome GIF Banner",
+          "`GOLD`  Welcome GIF Banner + Welcome Audio",
+          "`PLATINUM`  Welcome and Deathcam media",
+        ].join("\n"),
       },
       {
         name: "How it works",
         value: [
-          "1. Click **Request Update** — your Discord must be linked to an active VIP subscription.",
-          "2. A private channel opens with your upload workspace.",
-          "3. Preview, replace, or remove uploads, then submit for staff approval.",
-          "4. Once approved, your in-game VIP assets update automatically.",
+          "**1.** Select **Request Update** below.",
+          "**2.** Upload your files in the private workspace.",
+          "**3.** Submit the application for staff review.",
+          "**4.** Approved Welcome assets update in-game automatically.",
         ].join("\n"),
       },
       {
-        name: "Rules",
+        name: "Upload requirements",
         value: [
-          "• Updates are limited to once every **4 hours** after approval.",
-          "• Draft sessions expire after **1 hour** without action.",
-          "• Only one pending request or draft session is allowed at a time.",
-          "• GIF, PNG, or JPG banners: max **12 MB**.",
-          "• MP3 audio: **5 seconds or shorter**, max **5 MB**.",
+          "Banner: GIF, PNG, or JPG - maximum **12 MB**",
+          "Audio: MP3 - maximum **5 MB** and **5 seconds**",
+          "One open request at a time - **4 hour** approval cooldown",
         ].join("\n"),
       },
     )
-    .setFooter({ text: "Use the button below to open a private workspace." })
+    .setFooter(footer(config, "VIP Asset Management"))
     .setTimestamp();
 
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId("vip:request").setLabel("Request Update").setStyle(ButtonStyle.Primary),
-  );
-  return { embeds: [embed], components: [row] };
+  if (config.brand.iconUrl) embed.setThumbnail(config.brand.iconUrl);
+
+  return {
+    embeds: [embed],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("vip:request")
+          .setLabel("Request Update")
+          .setEmoji("📨")
+          .setStyle(ButtonStyle.Primary),
+      ),
+    ],
+  };
 }
 
-function workspaceView(session) {
+function workspaceView(session, config) {
   const permitted = TIERS[session.tier].assets;
   const lines = permitted.map((key) => {
     const asset = session.assets[key];
-    return `${asset ? "✅" : "⬜"} **${ASSETS[key].label}**${asset ? ` — ${asset.originalName}` : ""}`;
+    return `${asset ? "✅" : "⬜"} **${ASSETS[key].label}**${asset ? ` - ${asset.originalName}` : ""}`;
   });
-  const embed = new EmbedBuilder()
-    .setColor(0x9b22d3)
-    .setTitle(`${TIERS[session.tier].label} Upload Workspace`)
+  const embed = brandedEmbed(config)
+    .setTitle("VIP Upload Workspace")
     .setDescription(
-      `${lines.join("\n")}\n\nClick an asset button, then send the file as an attachment in this channel. A new upload replaces the draft copy.`,
+      `**Application:** \`${session.applicationId}\`\n**Subscription:** ${TIERS[session.tier].label}\n\n${lines.join("\n")}\n\nSelect an upload button, then attach the requested file in this channel.`,
     )
-    .setFooter({ text: "Draft expires after one hour." });
+    .setFooter(footer(config, "Draft expires after one hour of inactivity"));
 
   const uploadRows = [];
   for (let index = 0; index < permitted.length; index += 2) {
@@ -86,49 +105,58 @@ function workspaceView(session) {
   }
   uploadRows.push(
     new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId("vip:submit").setLabel("Submit for Approval").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId("vip:cancel").setLabel("Cancel Request").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId("vip:submit")
+        .setLabel("Submit for Approval")
+        .setEmoji("✅")
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId("vip:cancel")
+        .setLabel("Cancel Request")
+        .setStyle(ButtonStyle.Danger),
     ),
   );
   return { embeds: [embed], components: uploadRows.slice(0, 5) };
 }
 
-function reviewView(session) {
+function reviewView(session, config) {
   const assets = Object.entries(session.assets).map(
-    ([key, asset]) => `• **${ASSETS[key].label}:** [open file](${asset.url})`,
+    ([key, asset]) => `- **${ASSETS[key].label}:** [${asset.originalName}](${asset.url})`,
   );
   return {
     embeds: [
-      new EmbedBuilder()
-        .setColor(0xf2c94c)
-        .setTitle("VIP Update Awaiting Review")
-        .setDescription(`<@${session.discordId}> submitted:\n${assets.join("\n")}`)
+      brandedEmbed(config, 0xf2c94c)
+        .setTitle("VIP Application Awaiting Review")
+        .setDescription(
+          `**Application:** \`${session.applicationId}\`\n**Requester:** <@${session.discordId}>\n**Subscription:** ${TIERS[session.tier].label}`,
+        )
+        .addFields({ name: "Submitted assets", value: assets.join("\n") })
+        .setFooter(footer(config, "Staff review required"))
         .setTimestamp(),
     ],
     components: [
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId("vip:approve").setLabel("Approve").setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId("vip:deny").setLabel("Deny").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("vip:approve").setLabel("Approve").setEmoji("✅").setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId("vip:deny").setLabel("Deny").setEmoji("✖️").setStyle(ButtonStyle.Danger),
       ),
     ],
   };
 }
 
-function resultView(session, status, reviewerId, config) {
+function applicationEmbed(session, status, reviewerId, config, includePreview) {
   const approved = status === "approved";
+  const statusLabel = approved ? "Approved" : status === "denied" ? "Denied" : "Cancelled";
   const changes = Object.entries(session.assets).map(
-    ([key, asset]) => `**${ASSETS[key].label}:** Uploaded — [${asset.originalName}](${asset.url})`,
+    ([key, asset]) => `**${ASSETS[key].label}:** Uploaded - [${asset.originalName}](${asset.url})`,
   );
   const banner = session.assets.welcomeBanner || session.assets.deathcamBanner;
-  const icon = config.brand.iconUrl;
-  const embed = new EmbedBuilder()
-    .setColor(approved ? 0x57f287 : 0xed4245)
-    .setAuthor({ name: config.brand.serverName, ...(icon ? { iconURL: icon } : {}) })
+
+  const embed = brandedEmbed(config, approved ? 0x57f287 : 0xed4245)
     .setTitle("VIP Update Application")
     .setDescription(
       approved
-        ? "This VIP asset update was approved and applied to the player subscription metadata."
-        : "This VIP asset update was denied and was not applied to the player subscription metadata.",
+        ? "This VIP asset update was approved and applied to the player subscription."
+        : `This VIP asset update was **${statusLabel.toLowerCase()}** and was not applied to the player subscription.`,
     )
     .addFields(
       {
@@ -139,7 +167,7 @@ function resultView(session, status, reviewerId, config) {
           `**Subscription:** ${TIERS[session.tier].label}`,
           `**Discord ID:** \`${session.discordId}\``,
           `**Reviewer:** <@${reviewerId}>`,
-          `**Status:** ${approved ? "Approved" : "Denied"}`,
+          `**Status:** ${statusLabel}`,
         ].join("\n"),
       },
       {
@@ -147,11 +175,59 @@ function resultView(session, status, reviewerId, config) {
         value: changes.join("\n") || "No assets were included.",
       },
     )
-    .setFooter({ text: `Application ${session.applicationId}` })
+    .setFooter(footer(config, `Application ${session.applicationId}`))
     .setTimestamp();
 
-  if (banner?.url) embed.setImage(banner.url);
-  return { embeds: [embed] };
+  if (includePreview && banner?.url) embed.setImage(banner.url);
+  if (config.brand.iconUrl) embed.setThumbnail(config.brand.iconUrl);
+  return embed;
 }
 
-module.exports = { panelView, workspaceView, reviewView, resultView };
+function resultView(session, status, reviewerId, config) {
+  return { embeds: [applicationEmbed(session, status, reviewerId, config, true)] };
+}
+
+function completedTicketView(session, status, reviewerId, config) {
+  return {
+    content: `<@${session.discordId}> Your VIP application is complete. Use **Close Ticket** when you no longer need this channel.`,
+    embeds: [applicationEmbed(session, status, reviewerId, config, false)],
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("vip:close")
+          .setLabel("Close Ticket")
+          .setEmoji("🔒")
+          .setStyle(ButtonStyle.Secondary),
+      ),
+    ],
+  };
+}
+
+function deleteConfirmationView() {
+  return {
+    content: "This permanently deletes the ticket channel. Approved media remains active. Continue?",
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("vip:delete-confirm")
+          .setLabel("Delete Channel")
+          .setEmoji("🗑️")
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId("vip:delete-cancel")
+          .setLabel("Keep Channel")
+          .setStyle(ButtonStyle.Secondary),
+      ),
+    ],
+    ephemeral: true,
+  };
+}
+
+module.exports = {
+  panelView,
+  workspaceView,
+  reviewView,
+  resultView,
+  completedTicketView,
+  deleteConfirmationView,
+};
