@@ -1,0 +1,46 @@
+const path = require("node:path");
+require("dotenv").config();
+
+function required(name) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+function optional(name, fallback = "") {
+  return process.env[name]?.trim() || fallback;
+}
+
+const root = path.resolve(__dirname, "..");
+
+module.exports = {
+  root,
+  discord: {
+    token: required("DISCORD_TOKEN"),
+    clientId: required("DISCORD_CLIENT_ID"),
+    guildId: required("DISCORD_GUILD_ID"),
+    categoryId: optional("VIP_CATEGORY_ID"),
+    staffRoleId: required("VIP_STAFF_ROLE_ID"),
+    resultsChannelId: required("VIP_RESULTS_CHANNEL_ID"),
+    roleIds: {
+      bronze: required("VIP_BRONZE_ROLE_ID"),
+      gold: required("VIP_GOLD_ROLE_ID"),
+      platinum: required("VIP_PLATINUM_ROLE_ID"),
+    },
+  },
+  api: {
+    key: required("API_KEY"),
+    port: Number(optional("PORT", "3100")),
+    localOnly: optional("API_LOCAL_ONLY", "true").toLowerCase() === "true",
+    publicBaseUrl: optional("PUBLIC_BASE_URL", "http://127.0.0.1:3100").replace(/\/$/, ""),
+  },
+  brand: {
+    serverName: optional("SERVER_NAME", "Next Gen RP"),
+    color: Number.parseInt(optional("BRAND_COLOR", "9B22D3"), 16),
+    iconUrl: optional("BRAND_ICON_URL"),
+  },
+  paths: {
+    data: path.join(root, "data", "store.json"),
+    uploads: path.join(root, "uploads"),
+  },
+};

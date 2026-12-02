@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100;200;300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+    <title>skee-deathcam</title>
+</head>
+
+<body>
+    <div id="app">
+        <div class="deathcam-info" v-if="display" :style="{ backgroundImage: 'url(' + background + ')' }">
+            <div class="top">
+                <div class="img" :class="{ 'has-avatar': !!avatar }">
+                    <img v-if="avatar" :src="avatar" alt="avatar" />
+                </div>
+                <div class="info">
+                    <div class="description">
+                        <div class="killer">
+                            <h2>
+                                {{ name }}
+                            </h2>
+                            <div v-if="jobLabel" class="player-tag">{{ jobLabel }}</div>
+                        </div>
+                        <div class="damage"></div>
+                        <div class="design-credit">
+                            Designed & Developed by Skeeworkz
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Health -->
+            <div class="stat">
+                <div class="stat-title">HP</div>
+                <div class="health line">
+                    <div class="fill" :style="{ width: health + '%' }"></div>
+                </div>
+            </div>
+
+            <!-- Armor -->
+            <div class="stat">
+                <div class="stat-title">Armor</div>
+                <div class="armor line">
+                    <div class="fill" :style="{ width: armor + '%' }"></div>
+                </div>
+            </div>
+            <div class="bottom">
+                <span>
+                    WEAPON USED:
+                </span>
+                <span class="accent">
+                    {{ weaponName }}
+                </span>
+            </div>
+        </div>
+    </div>
+    <script>
+        const app = new Vue({
+            el: '#app',
+            data: {
+                display: false,
+                avatar: "",
+                background: "https://i.pinimg.com/originals/2b/6b/5c/2b6b5c5b027dbd69001ff1223264114a.gif", // initial fallback
+                weaponName: "COMBAT PISTOL",
+                name: "SKEE",
+                jobLabel: "",
+                health: 80,
+                armor: 60,
+                hpDamage: 99,
+                apDamage: 99,
+                hit: 1
+            },
+            mounted() {
+                window.addEventListener('message', (event) => {
+                    try {
+                        const item = event.data;
+                        if (item.type === "show") {
+                            this.display = true;
+                            this.weaponName = item.weaponName;
+                            this.name = item.name;
+                            this.health = item.health;
+                            this.armor = item.armor;
+                            this.hpDamage = item.hpDamage;
+                            this.apDamage = item.apDamage;
+                            this.hit = item.hit;
+                        } else if (item.type === "hide") {
+                            this.display = false;
+                            this.clearData();
+                        } else if (item.type === "setavatar") {
+                            this.avatar = item.avatar;
+                        } else if (item.type === "setbackground") {
+                            this.background = item.background;
+                        }
+                    } catch (error) {
+                        console.error('Error processing message:', error);
+                    }
+                });
+            },
+            methods: {
+                clearData() {
+                    this.avatar = "";
+                    this.weaponName = "";
+                    this.name = "";
+                    this.background = "https://i.pinimg.com/originals/2b/6b/5c/2b6b5c5b027dbd69001ff1223264114a.gif";
+                    this.health = 0;
+                    this.armor = 0;
+                    this.hpDamage = 0;
+                    this.apDamage = 0;
+                    this.hit = 0;
+                }
+            }
+        });
+    </script>
+</body>
+
+</html>

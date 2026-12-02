@@ -1,0 +1,54 @@
+body,
+html {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    background: transparent;
+}
+
+#welcomeBox {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    width: 350px;
+    height: 170px;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    background-position: center;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    border: none;
+    border-radius: 12px;
+    box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.welcome-content {
+    color: white;
+    text-align: center;
+    font-family: 'Trebuchet MS', sans-serif;
+}
+
+h1 {
+    font-size: 14px;
+    margin: 0 auto 10px auto;
+    background-color: #ffbb00;
+    color: #000;
+    padding: 4px 12px;
+    border-radius: 50px;
+    display: inline-block;
+    text-transform: uppercase;
+    font-weight: 800;
+    letter-spacing: 1px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+}
+
+p {
+    font-size: 18px;
+    font-weight: bold;
+    margin: 0;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+}

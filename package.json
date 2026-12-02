@@ -1,0 +1,23 @@
+{
+  "name": "prestigious-dbot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Modular Discord VIP asset manager and FiveM integration",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js && node --check src/features/vip/index.js && node --check src/features/vip/service.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "discord.js": "^14.18.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "file-type": "^22.3.0",
+    "music-metadata": "^13.0.4"
+  }
+}

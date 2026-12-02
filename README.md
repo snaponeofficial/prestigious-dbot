@@ -1,0 +1,107 @@
+# Prestigious Discord VIP Bot
+
+A modular Discord bot for managing subscription-gated FiveM assets. The first feature is the `skee-welcomer` integration; the same feature folder is prepared for the Platinum deathcam assets next.
+
+## Included workflow
+
+- Bronze, Gold, and Platinum subscriptions with separate Discord roles.
+- `/vip panel` posts the **Request Update** panel.
+- `/vip grant`, `/vip revoke`, and `/vip status` staff commands.
+- One private upload workspace per member.
+- Banner validation: GIF, PNG, or JPG, up to 12 MB.
+- Audio validation: MP3, up to 5 MB and 5 seconds.
+- Staff approval/denial and a four-hour post-approval cooldown.
+- Permanent approval/denial audit embeds in a configured results channel.
+- Draft expiration metadata (one hour) and persistent JSON storage.
+- Authenticated API consumed by `skee-welcomer`.
+- Existing Lua entries remain available if the bot API is offline or a member has no approved API asset.
+
+Discord does not support file inputs inside its modal dialogs. The bot therefore uses the closest native flow: buttons select the asset slot and the member sends the file attachment inside their private channel.
+
+## Requirements
+
+- Node.js 22 or newer
+- A Discord application and bot
+- A public HTTPS URL or reverse proxy that can reach the bot's `/media` route
+- FiveM server outbound HTTP access to that URL
+
+## Bot setup
+
+1. Copy `.env.example` to `.env` and fill every Discord ID and secret.
+2. Generate `API_KEY` as a long random secret. Do not reuse the Discord token.
+3. Install and start:
+
+   ```powershell
+   npm install
+   npm start
+   ```
+
+4. Enable the **Message Content Intent** in the Discord developer portal. This is needed to process upload attachments.
+5. Invite the bot with these permissions: View Channels, Send Messages, Read Message History, Attach Files, Manage Channels, and Manage Roles. Put the bot role above all three VIP roles.
+6. Run `/vip panel` in the desired public channel.
+7. Grant a membership, for example `/vip grant member:@Member tier:Gold VIP months:1`.
+
+Create a staff-visible text channel such as `VIP-UPDATE-RESULTS`, copy its channel ID, and set `VIP_RESULTS_CHANNEL_ID` in `.env`. The bot needs View Channel, Send Messages, Embed Links, and Attach Files permissions there. Each review posts its application ID, member, tier, reviewer, asset links, decision, and banner preview.
+
+Guild slash commands are registered automatically at startup, so they normally appear within seconds.
+
+## Same-host FiveM setup
+
+When the FiveM server and Discord bot run on the same machine, use two different addresses:
+
+- `welcomer_api_url` is `http://127.0.0.1:3100`. Only FiveM uses it.
+- `PUBLIC_BASE_URL` is a public HTTPS origin such as `https://vip.example.com`. Player NUI browsers use it for banners and audio.
+
+Keep `API_LOCAL_ONLY=true`. This rejects external requests to `/api` even if port 3100 is reachable, while `/media` remains available to players. The recommended deployment is an HTTPS reverse proxy that exposes `/media` and forwards it to `127.0.0.1:3100`. If the proxy supports path rules, do not publish `/api` at all.
+
+The public media address cannot be `127.0.0.1`: inside a player's NUI browser that address means the player's own computer, not the FiveM host.
+
+Add the following to `server.cfg`. These are server-only convars; never put the API key in a shared/client Lua file.
+
+Add the following to `server.cfg`. These are server-only convars; never put the API key in a shared/client Lua file.
+
+```cfg
+set welcomer_api_url "http://127.0.0.1:3100"
+set welcomer_api_key "the-same-long-value-as-API_KEY"
+ensure skee-welcomer
+```
+
+Example bot values for this layout:
+
+```env
+API_KEY=use-a-long-random-value
+API_LOCAL_ONLY=true
+PUBLIC_BASE_URL=https://vip.example.com
+PORT=3100
+```
+
+The FiveM NUI loads approved banner/audio files from `/media/...` on `PUBLIC_BASE_URL`.
+
+The bot endpoint can be checked with `GET /health`. Player data is returned from `GET /api/v1/players/:discordId/welcome` only when the request includes `Authorization: Bearer <API_KEY>`.
+
+If you also run the original `skee-deathcam` resource, it fetches Discord avatars directly. Configure its token as a server-only convar instead of putting it in Lua:
+
+```cfg
+set deathcam_discord_bot_token "your-rotated-discord-token"
+```
+
+## Project layout
+
+```text
+src/
+  core/store.js          persistent storage boundary
+  features/vip/          commands, Discord views, tiers, and business rules
+  api.js                 FiveM HTTP bridge
+  config.js              environment configuration
+  index.js               small application bootstrap
+scripttoworkon/
+  skee-welcomer/         updated FiveM welcome resource
+  skee-deathcam/         next integration target
+```
+
+Each future bot function should be a separate folder under `src/features` and install its own interaction/event handlers from `src/index.js`.
+
+## Security note
+
+The original `skee-deathcam/config.lua` contained a Discord bot token. It has been removed. Reset that token in the Discord developer portal before using this project; deleting it from the current file does not invalidate the exposed credential or erase it from older copies/history.
+

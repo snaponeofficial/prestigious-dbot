@@ -1,0 +1,117 @@
+local json = json or require "json"
+local ESX = exports['es_extended']:getSharedObject()
+local resName = GetCurrentResourceName()
+
+function GetDiscordIdentifier(source)
+    for _, v in ipairs(GetPlayerIdentifiers(source)) do
+        if v:sub(1, 8) == "discord:" then
+            return v:sub(9)
+        end
+    end
+    return nil
+end
+
+function FetchDiscordAvatar(discordId, cb)
+    if not discordId then
+        cb("https://cdn.discordapp.com/embed/avatars/0.png")
+        return
+    end
+
+    local botToken = GetConvar("deathcam_discord_bot_token", "")
+    if botToken == "" then
+        print("[Discord Avatar] deathcam_discord_bot_token is not configured")
+        cb("https://cdn.discordapp.com/embed/avatars/0.png")
+        return
+    end
+
+    PerformHttpRequest(
+        ("https://discord.com/api/v10/users/%s"):format(discordId),
+        function(status, body, headers)
+            if status == 200 and body then
+                local ok, user = pcall(json.decode, body)
+                if ok and user then
+                    if user.avatar then
+                        local ext = user.avatar:sub(1, 2) == "a_" and "gif" or "png"
+                        local url = ("https://cdn.discordapp.com/avatars/%s/%s.%s?size=256"):format(discordId, user.avatar, ext)
+                        cb(url)
+                        return
+                    else
+                        -- default avatar fallback
+                        local discriminator = tonumber(user.discriminator) or 0
+                        local defaultIndex = discriminator % 5
+                        cb(("https://cdn.discordapp.com/embed/avatars/%s.png"):format(defaultIndex))
+                        return
+                    end
+                end
+            end
+
+            print(("[Discord Avatar] Failed to fetch user %s | status: %s | body: %s"):format(
+                tostring(discordId),
+                tostring(status),
+                tostring(body)
+            ))
+
+            cb("https://cdn.discordapp.com/embed/avatars/0.png")
+        end,
+        "GET",
+        "",
+        {
+            ["Authorization"] = "Bot " .. botToken,
+            ["Content-Type"] = "application/json"
+        }
+    )
+end
+
+function GrabDiscordPP(source, cb)
+    local discordId = GetDiscordIdentifier(source)
+    if discordId then
+        FetchDiscordAvatar(discordId, function(url)
+            cb(url)
+        end)
+    else
+        cb("https://cdn.discordapp.com/embed/avatars/0.png")
+    end
+end
+
+function GetPlayerJobLabel(source)
+    local xPlayer = ESX.GetPlayerFromId(source)
+    if xPlayer and xPlayer.job and xPlayer.job.label then
+        return xPlayer.job.label
+    end
+    return "Unemployed"
+end
+
+function GetPlayerBackground(discordId)
+    if discordId and Config.PlayerBackgrounds[discordId] then
+        return Config.PlayerBackgrounds[discordId]
+    end
+    return Config.defaultBackground
+end
+
+function RegisterCallback(name, cb)
+    RegisterNetEvent(name, function(id, args)
+        local src = source
+        local eventName = "skee-deathcam:triggerCallback:" .. id
+        CreateThread(function()
+            local result = cb(src, table.unpack(args))
+            TriggerClientEvent(eventName, src, result)
+        end)
+    end)
+end
+
+RegisterCallback("getPlayerPP", function(source, targetId)
+    local promise = promise:new()
+    local discordId = GetDiscordIdentifier(targetId)
+    local background = GetPlayerBackground(discordId)
+
+    GrabDiscordPP(targetId, function(avatar)
+        local jobLabel = GetPlayerJobLabel(targetId)
+        promise:resolve({
+            avatar = avatar,
+            jobLabel = jobLabel,
+            background = background
+        })
+    end)
+
+    return Citizen.Await(promise)
+end)
