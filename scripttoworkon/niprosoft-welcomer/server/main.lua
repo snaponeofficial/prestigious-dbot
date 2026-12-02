@@ -33,14 +33,14 @@ local function fetchWelcome(source, callback)
     local cached = apiCache[discordId]
     if cached and cached.expiresAt > GetGameTimer() then callback(cached.data, nil) return end
 
-    local apiUrl = GetConvar("welcomer_api_url", "")
-    local apiKey = GetConvar("welcomer_api_key", "")
+    local apiUrl = GetConvar("vip_api_url", GetConvar("welcomer_api_url", ""))
+    local apiKey = GetConvar("vip_api_key", GetConvar("welcomer_api_key", ""))
     if apiUrl == "" then
-        callback(fallback, fallback and nil or "Server convar welcomer_api_url is missing.")
+        callback(fallback, fallback and nil or "Server convar vip_api_url is missing.")
         return
     end
     if apiKey == "" then
-        callback(fallback, fallback and nil or "Server convar welcomer_api_key is missing.")
+        callback(fallback, fallback and nil or "Server convar vip_api_key is missing.")
         return
     end
 

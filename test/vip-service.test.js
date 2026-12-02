@@ -90,3 +90,24 @@ test("renews, upgrades, expires, and audits a subscription without losing assets
   const eventTypes = Object.values(store.data.subscriptionEvents).map((event) => event.type);
   assert.deepEqual(eventTypes, ["grant", "renew", "upgrade", "expire"]);
 });
+
+test("serves deathcam assets only for an active Platinum subscription", async (t) => {
+  const { service } = await fixture(t);
+  const discordId = "123456789012345678";
+  const gold = await service.grant(discordId, "gold", 1, "staff-id");
+  gold.assets.deathcamBanner = { url: "https://vip.example.test/media/deathcam.gif" };
+  gold.assets.deathcamAudio = { url: "https://vip.example.test/media/deathcam.mp3" };
+  assert.equal(service.getDeathcamData(discordId), null);
+
+  await service.upgrade(discordId, "platinum", "staff-id");
+  assert.deepEqual(service.getDeathcamData(discordId), {
+    discordId,
+    tier: "platinum",
+    expiresAt: gold.expiresAt,
+    backgroundUrl: "https://vip.example.test/media/deathcam.gif",
+    audioUrl: "https://vip.example.test/media/deathcam.mp3",
+  });
+
+  await service.expire(discordId, "staff-id");
+  assert.equal(service.getDeathcamData(discordId), null);
+});

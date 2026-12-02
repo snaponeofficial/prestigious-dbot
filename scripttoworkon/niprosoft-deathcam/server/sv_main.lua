@@ -1,6 +1,7 @@
 local json = json or require "json"
 local ESX = exports['es_extended']:getSharedObject()
 local resName = GetCurrentResourceName()
+local deathcamAssetCache = {}
 
 function GetDiscordIdentifier(source)
     for _, v in ipairs(GetPlayerIdentifiers(source)) do
@@ -17,9 +18,9 @@ function FetchDiscordAvatar(discordId, cb)
         return
     end
 
-    local botToken = GetConvar("deathcam_discord_bot_token", "")
+    local botToken = GetConvar("vip_discord_bot_token", GetConvar("deathcam_discord_bot_token", ""))
     if botToken == "" then
-        print("[Discord Avatar] deathcam_discord_bot_token is not configured")
+        print("[Discord Avatar] vip_discord_bot_token is not configured")
         cb("https://cdn.discordapp.com/embed/avatars/0.png")
         return
     end
@@ -88,10 +89,61 @@ function GetPlayerBackground(discordId)
     return Config.defaultBackground
 end
 
+function FetchDeathcamAssets(discordId, cb)
+    local fallback = {
+        background = GetPlayerBackground(discordId),
+        sound = nil,
+        platinum = false
+    }
+
+    if not discordId then
+        cb(fallback)
+        return
+    end
+
+    local cached = deathcamAssetCache[discordId]
+    if cached and cached.expiresAt > GetGameTimer() then
+        cb(cached.data)
+        return
+    end
+
+    local apiUrl = GetConvar("vip_api_url", GetConvar("deathcam_api_url", GetConvar("welcomer_api_url", "")))
+    local apiKey = GetConvar("vip_api_key", GetConvar("deathcam_api_key", GetConvar("welcomer_api_key", "")))
+    if apiUrl == "" or apiKey == "" then
+        cb(fallback)
+        return
+    end
+
+    PerformHttpRequest(apiUrl .. "/api/v1/players/" .. discordId .. "/deathcam", function(status, body)
+        local result = fallback
+        if status == 200 and body then
+            local ok, response = pcall(json.decode, body)
+            if ok and response and response.tier == "platinum" then
+                result = {
+                    background = response.backgroundUrl or fallback.background,
+                    sound = response.audioUrl,
+                    platinum = true
+                }
+            end
+        elseif status ~= 404 then
+            print(("[niprosoft-deathcam] VIP API lookup failed for %s with HTTP %s"):format(
+                tostring(discordId),
+                tostring(status)
+            ))
+        end
+
+        deathcamAssetCache[discordId] = {
+            data = result,
+            expiresAt = GetGameTimer() + (Config.apiCacheTime or 10000)
+        }
+        cb(result)
+    end, "GET", "", { ["Authorization"] = "Bearer " .. apiKey })
+end
+
 function RegisterCallback(name, cb)
     RegisterNetEvent(name, function(id, args)
         local src = source
-        local eventName = "skee-deathcam:triggerCallback:" .. id
+        local eventName = "niprosoft-deathcam:triggerCallback:" .. id
         CreateThread(function()
             local result = cb(src, table.unpack(args))
             TriggerClientEvent(eventName, src, result)
@@ -99,19 +151,26 @@ function RegisterCallback(name, cb)
     end)
 end
 
-RegisterCallback("getPlayerPP", function(source, targetId)
-    local promise = promise:new()
-    local discordId = GetDiscordIdentifier(targetId)
-    local background = GetPlayerBackground(discordId)
+RegisterCallback("niprosoft-deathcam:server:getPlayerPP", function(source, targetId)
+    local avatarPromise = promise:new()
 
     GrabDiscordPP(targetId, function(avatar)
-        local jobLabel = GetPlayerJobLabel(targetId)
-        promise:resolve({
-            avatar = avatar,
-            jobLabel = jobLabel,
-            background = background
-        })
+        avatarPromise:resolve(avatar)
     end)
 
-    return Citizen.Await(promise)
+    return {
+        avatar = Citizen.Await(avatarPromise),
+        jobLabel = GetPlayerJobLabel(targetId)
+    }
+end)
+
+RegisterCallback("niprosoft-deathcam:server:getDeathcamAssets", function(source, targetId)
+    local discordId = GetDiscordIdentifier(targetId)
+    local assetPromise = promise:new()
+
+    FetchDeathcamAssets(discordId, function(assets)
+        assetPromise:resolve(assets)
+    end)
+
+    return Citizen.Await(assetPromise)
 end)

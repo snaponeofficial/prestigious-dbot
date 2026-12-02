@@ -10,12 +10,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100;200;300;400;500;600;700;800;900&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="./style.css">
-    <title>skee-deathcam</title>
+    <title>niprosoft-deathcam</title>
 </head>
 
 <body>
     <div id="app">
-        <div class="deathcam-info" v-if="display" :style="{ backgroundImage: 'url(' + background + ')' }">
+        <div class="deathcam-info" v-if="display" :class="{ platinum: platinum }" :style="{ backgroundImage: 'url(' + background + ')' }">
+            <div v-if="platinum" class="vip-tier">PLATINUM VIP</div>
             <div class="top">
                 <div class="img" :class="{ 'has-avatar': !!avatar }">
                     <img v-if="avatar" :src="avatar" alt="avatar" />
@@ -30,7 +31,7 @@
                         </div>
                         <div class="damage"></div>
                         <div class="design-credit">
-                            Designed & Developed by Skeeworkz
+                            Powered by Niprosoft
                         </div>
                     </div>
                 </div>
@@ -60,6 +61,7 @@
                 </span>
             </div>
         </div>
+        <audio ref="deathcamAudio" preload="auto"></audio>
     </div>
     <script>
         const app = new Vue({
@@ -68,8 +70,11 @@
                 display: false,
                 avatar: "",
                 background: "https://i.pinimg.com/originals/2b/6b/5c/2b6b5c5b027dbd69001ff1223264114a.gif", // initial fallback
+                sound: "",
+                platinum: false,
+                requestId: 0,
                 weaponName: "COMBAT PISTOL",
-                name: "SKEE",
+                name: "PLAYER",
                 jobLabel: "",
                 health: 80,
                 armor: 60,
@@ -82,6 +87,10 @@
                     try {
                         const item = event.data;
                         if (item.type === "show") {
+                            this.requestId = item.requestId || 0;
+                            this.background = item.background || this.background;
+                            this.sound = "";
+                            this.platinum = false;
                             this.display = true;
                             this.weaponName = item.weaponName;
                             this.name = item.name;
@@ -90,13 +99,26 @@
                             this.hpDamage = item.hpDamage;
                             this.apDamage = item.apDamage;
                             this.hit = item.hit;
+                            this.$nextTick(() => this.playAudio());
                         } else if (item.type === "hide") {
+                            this.stopAudio();
                             this.display = false;
                             this.clearData();
                         } else if (item.type === "setavatar") {
+                            if (!this.display || item.requestId !== this.requestId) return;
                             this.avatar = item.avatar;
-                        } else if (item.type === "setbackground") {
+                        } else if (item.type === "setmedia") {
+                            if (!this.display || item.requestId !== this.requestId) return;
                             this.background = item.background;
+                            this.sound = item.sound || "";
+                            this.platinum = item.platinum === true;
+                            if (this.display) this.$nextTick(() => this.playAudio());
+                        } else if (item.type === "setbackground") {
+                            // Backward compatibility with older client scripts.
+                            this.background = item.background;
+                        } else if (item.type === "setjoblabel") {
+                            if (!this.display || item.requestId !== this.requestId) return;
+                            this.jobLabel = item.jobLabel;
                         }
                     } catch (error) {
                         console.error('Error processing message:', error);
@@ -104,11 +126,31 @@
                 });
             },
             methods: {
+                playAudio() {
+                    const audio = this.$refs.deathcamAudio;
+                    if (!audio || !this.sound) return;
+                    audio.pause();
+                    audio.src = this.sound;
+                    audio.currentTime = 0;
+                    audio.volume = 0.8;
+                    audio.play().catch((error) => console.warn('Deathcam audio could not play:', error));
+                },
+                stopAudio() {
+                    const audio = this.$refs.deathcamAudio;
+                    if (!audio) return;
+                    audio.pause();
+                    audio.currentTime = 0;
+                    audio.removeAttribute('src');
+                    audio.load();
+                },
                 clearData() {
                     this.avatar = "";
                     this.weaponName = "";
                     this.name = "";
+                    this.jobLabel = "";
                     this.background = "https://i.pinimg.com/originals/2b/6b/5c/2b6b5c5b027dbd69001ff1223264114a.gif";
+                    this.sound = "";
+                    this.platinum = false;
                     this.health = 0;
                     this.armor = 0;
                     this.hpDamage = 0;

@@ -2,6 +2,7 @@ local damages = {}
 local isUIVisible = false
 local deathCam = nil
 local deathTargetEntity = nil
+local deathCamRequestId = 0
 
 RegisterNetEvent("gameEventTriggered", function(eventName, args)
     if eventName == "CEventNetworkEntityDamage" then
@@ -39,29 +40,46 @@ Citizen.CreateThread(function()
 end)
 
 function showDeathCam(attackEntity, weaponUsed)
+    deathCamRequestId = deathCamRequestId + 1
+    local requestId = deathCamRequestId
     deathTargetEntity = attackEntity
     local cam = CreateCam("DEFAULT_SCRIPTED_CAMERA", true)
     deathCam = cam
     local targetPlayer = NetworkGetPlayerIndexFromPed(attackEntity)
-    local targetId = GetPlayerServerId(targetPlayer)
-    local targetName = GetPlayerName(targetPlayer)
-    local targetHp = rangePercent(100, GetPedMaxHealth(targetPlayer), GetEntityHealth(targetPlayer))
+    local isPlayerTarget = targetPlayer ~= -1
+    local targetId = isPlayerTarget and GetPlayerServerId(targetPlayer) or 0
+    local targetName = isPlayerTarget and GetPlayerName(targetPlayer) or "Unknown"
+    local targetHp = rangePercent(100, GetPedMaxHealth(attackEntity), GetEntityHealth(attackEntity))
     local targetArmor = GetPedArmour(attackEntity)
-    CreateThread(function()
-        local targetData = TriggerCallback("getPlayerPP", targetId) -- now returns {avatar, jobLabel, background}
-        SendNUIMessage({
-            type = "setavatar",
-            avatar = targetData.avatar,
-        })
-        SendNUIMessage({
-            type = "setjoblabel",
-            jobLabel = targetData.jobLabel,
-        })
-        SendNUIMessage({
-            type = "setbackground",
-            background = targetData.background,
-        })
-    end)
+    if targetId > 0 then
+        CreateThread(function()
+            local targetData = TriggerCallback("niprosoft-deathcam:server:getPlayerPP", targetId)
+            if type(targetData) ~= "table" then return end
+            SendNUIMessage({
+                type = "setavatar",
+                avatar = targetData.avatar,
+                requestId = requestId,
+            })
+            SendNUIMessage({
+                type = "setjoblabel",
+                jobLabel = targetData.jobLabel,
+                requestId = requestId,
+            })
+        end)
+
+        CreateThread(function()
+            local targetData = TriggerCallback("niprosoft-deathcam:server:getDeathcamAssets", targetId)
+            if type(targetData) ~= "table" then return end
+            SendNUIMessage({
+                type = "setmedia",
+                background = targetData.background,
+                sound = targetData.sound,
+                platinum = targetData.platinum,
+                duration = Config.duration,
+                requestId = requestId,
+            })
+        end)
+    end
     local configWep = Config.WeaponNames[weaponUsed]
     SendNUIMessage({
         type = "show",
@@ -72,9 +90,10 @@ function showDeathCam(attackEntity, weaponUsed)
         hpDamage = damages.hpdamage or 0,
         apDamage = damages.apdamage or 0,
         hit = damages.hit or 0,
+        background = Config.defaultBackground,
+        requestId = requestId,
     })
     isUIVisible = true
-    -- ... (rest unchanged)
 
     AttachCamToEntity(cam, attackEntity, 0.0, 2.8, 0.6, true)
     SetCamFov(cam, 50.0)
@@ -93,7 +112,7 @@ function showDeathCam(attackEntity, weaponUsed)
     end)
 
     CreateThread(function()
-        Wait(5000) 
+        Wait(Config.duration)
         if isUIVisible then
             SendNUIMessage({ type = "hide" })
             isUIVisible = false
@@ -131,7 +150,7 @@ end)
 
 function TriggerCallback(name, ...)
     local id = GetRandomIntInRange(0, 999999)
-    local eventName = "skee-deathcam:triggerCallback:" .. id
+    local eventName = "niprosoft-deathcam:triggerCallback:" .. id
     local promise = promise:new()
     local eventHandler
     RegisterNetEvent(eventName)
@@ -152,9 +171,7 @@ function TriggerCallback(name, ...)
 end
 
 function rangePercent(min, max, amt)
-    return (((amt - min) * 100) / (max - min))
+    if max <= min then return 0 end
+    local percent = ((amt - min) * 100) / (max - min)
+    return math.max(0, math.min(100, percent))
 end
-
-RegisterCommand("kill", function()
-    SetEntityHealth(PlayerPedId(), 0)
-end)

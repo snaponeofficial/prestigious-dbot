@@ -1,6 +1,7 @@
 Config = {
-    duration = 3000,
+    duration = 5000,
     resetDamageTime = 15000,
+    apiCacheTime = 10000,
 
     defaultBackground = "https://r2.fivemanage.com/Aszg0VJJPZaSaGXPfSFjX/LNZ5nnQ.gif", -- fallback if no custom
     PlayerBackgrounds = {

@@ -1,3 +1,4 @@
+html,
 body {
     margin: 0;
     padding: 0;
@@ -5,6 +6,8 @@ body {
     height: 100vh;
     overflow: hidden;
     font-family: "Roboto", sans-serif;
+    background: rgba(0, 0, 0, 0) !important;
+    pointer-events: none;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -37,6 +40,36 @@ h1, h2, h3, h4, h5, h6 {
     height: auto;
     max-height: 90vh;
     animation: fadeIn 0.5s ease-out forwards;
+}
+
+.deathcam-info.platinum {
+    border-color: #e5e4e2;
+    box-shadow: 0 0 24px rgba(229, 228, 226, 0.62), 0 12px 35px rgba(0, 0, 0, 0.55);
+}
+
+.deathcam-info.platinum::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    pointer-events: none;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-radius: 0.55rem;
+}
+
+.vip-tier {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    z-index: 3;
+    padding: 0.28rem 0.7rem;
+    color: #18202a;
+    font-size: 0.72rem;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    border: 1px solid #fff;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffffff 0%, #e5e4e2 45%, #82909e 100%);
+    box-shadow: 0 0 14px rgba(229, 228, 226, 0.75);
 }
 
 @keyframes fadeIn {

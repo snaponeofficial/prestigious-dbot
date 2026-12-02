@@ -1,6 +1,6 @@
 # Prestigious Discord VIP Bot
 
-A modular Discord bot for managing subscription-gated FiveM assets. The first feature is the `niprosoft-welcomer` integration; the same feature folder is prepared for the Platinum deathcam assets next.
+A modular Discord bot for managing subscription-gated FiveM assets. It integrates `niprosoft-welcomer` for all eligible tiers and `niprosoft-deathcam` media for active Platinum members.
 
 ## Included workflow
 
@@ -18,6 +18,7 @@ A modular Discord bot for managing subscription-gated FiveM assets. The first fe
 - Permanent subscription-event auditing for grants, renewals, upgrades, expirations, and revocations.
 - Draft expiration metadata (one hour) and persistent JSON storage.
 - Authenticated API consumed by `niprosoft-welcomer`.
+- Platinum-only deathcam background and audio API consumed by `niprosoft-deathcam`.
 - Existing Lua entries remain available if the bot API is offline or a member has no approved API asset.
 
 Discord does not support file inputs inside its modal dialogs. The bot therefore uses the closest native flow: buttons select the asset slot and the member sends the file attachment inside their private channel.
@@ -90,7 +91,7 @@ Members receive DM reminders seven, three, and one day before expiry. **Request 
 
 When the FiveM server and Discord bot run on the same machine, use two different addresses:
 
-- `welcomer_api_url` is `http://127.0.0.1:3100`. Only FiveM uses it.
+- `vip_api_url` is `http://127.0.0.1:3100`. Both FiveM VIP resources use it.
 - `PUBLIC_BASE_URL` is a public HTTPS origin such as `https://vip.example.com`. Player NUI browsers use it for banners and audio.
 
 Keep `API_LOCAL_ONLY=true`. This rejects external requests to `/api` even if port 3100 is reachable, while `/media` remains available to players. The recommended deployment is an HTTPS reverse proxy that exposes `/media` and forwards it to `127.0.0.1:3100`. If the proxy supports path rules, do not publish `/api` at all.
@@ -99,12 +100,13 @@ The public media address cannot be `127.0.0.1`: inside a player's NUI browser th
 
 Add the following to `server.cfg`. These are server-only convars; never put the API key in a shared/client Lua file.
 
-Add the following to `server.cfg`. These are server-only convars; never put the API key in a shared/client Lua file.
-
 ```cfg
-set welcomer_api_url "http://127.0.0.1:3100"
-set welcomer_api_key "the-same-long-value-as-API_KEY"
+set vip_api_url "http://127.0.0.1:3100"
+set vip_api_key "the-same-long-value-as-API_KEY"
+set vip_discord_bot_token "your-rotated-discord-token"
+
 ensure niprosoft-welcomer
+ensure niprosoft-deathcam
 ```
 
 Example bot values for this layout:
@@ -120,11 +122,15 @@ The FiveM NUI loads approved banner/audio files from `/media/...` on `PUBLIC_BAS
 
 The bot endpoint can be checked with `GET /health`. Player data is returned from `GET /api/v1/players/:discordId/welcome` only when the request includes `Authorization: Bearer <API_KEY>`.
 
-If you also run the original `skee-deathcam` resource, it fetches Discord avatars directly. Configure its token as a server-only convar instead of putting it in Lua:
+## Platinum deathcam setup
 
-```cfg
-set deathcam_discord_bot_token "your-rotated-discord-token"
-```
+The `niprosoft-deathcam` integration looks up the killer's active subscription. Approved Deathcam Banner and Deathcam Audio are returned only for active Platinum members. Everyone else uses the configured legacy/default background without custom audio.
+
+Both VIP resources use the single shared configuration block shown above. The deathcam uses `vip_api_url` and `vip_api_key` to retrieve approved media and `vip_discord_bot_token` to retrieve the killer's Discord avatar.
+
+Keep all three values server-only. The legacy `welcomer_*` and `deathcam_*` convar names remain supported for existing installations, but new installations only need the shared `vip_*` names.
+
+Deathcam audio follows `Config.duration` and stops when the deathcam closes. Both custom media URLs must use the public HTTPS `PUBLIC_BASE_URL`. API results are cached for ten seconds, so newly approved Platinum media becomes available quickly without restarting FiveM.
 
 ## Project layout
 
@@ -137,12 +143,12 @@ src/
   index.js               small application bootstrap
 scripttoworkon/
   niprosoft-welcomer/    updated FiveM welcome resource
-  skee-deathcam/         next integration target
+  niprosoft-deathcam/    Platinum deathcam background/audio integration
 ```
 
 Each future bot function should be a separate folder under `src/features` and install its own interaction/event handlers from `src/index.js`.
 
 ## Security note
 
-The original `skee-deathcam/config.lua` contained a Discord bot token. It has been removed. Reset that token in the Discord developer portal before using this project; deleting it from the current file does not invalidate the exposed credential or erase it from older copies/history.
+The original deathcam resource configuration contained a Discord bot token. It has been removed. Reset that token in the Discord developer portal before using this project; deleting it from the current file does not invalidate the exposed credential or erase it from older copies/history.
 

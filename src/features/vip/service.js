@@ -341,6 +341,18 @@ class VipService {
       audioUrl: this.getAssetUrl(subscription.assets.welcomeAudio),
     };
   }
+
+  getDeathcamData(discordId) {
+    const subscription = this.getSubscription(discordId);
+    if (!subscription || subscription.tier !== "platinum") return null;
+    return {
+      discordId,
+      tier: subscription.tier,
+      expiresAt: subscription.expiresAt,
+      backgroundUrl: this.getAssetUrl(subscription.assets.deathcamBanner),
+      audioUrl: this.getAssetUrl(subscription.assets.deathcamAudio),
+    };
+  }
 }
 
 module.exports = { VipService };
