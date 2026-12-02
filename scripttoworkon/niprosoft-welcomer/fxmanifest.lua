@@ -1,8 +1,8 @@
 fx_version 'cerulean'
 game 'gta5'
 
-author '1nonly chungg'
-description 'Welcomer'
+author 'Niprosoft'
+description 'Niprosoft VIP Welcomer'
 version '2.0.0'
 
 shared_scripts {

@@ -51,3 +51,15 @@ test("rejects users without an active membership", async (t) => {
   assert.equal(service.canOpenSession("123456789012345678").ok, false);
   assert.equal(service.getWelcomeData("123456789012345678"), null);
 });
+
+test("rebuilds media URLs after the public host changes", async (t) => {
+  const { service } = await fixture(t);
+  const url = service.getAssetUrl({
+    path: "C:\\old-install\\uploads\\123456789012345678\\channel-id\\welcome.gif",
+    url: "https://old.example.test/media/stale.gif",
+  });
+  assert.equal(
+    url,
+    "https://vip.example.test/media/123456789012345678/channel-id/welcome.gif",
+  );
+});

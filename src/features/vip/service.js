@@ -18,6 +18,23 @@ class VipService {
     return subscription;
   }
 
+  getAssetUrl(asset) {
+    let relativePath = asset?.relativePath;
+    if (!relativePath && asset?.path) {
+      const normalized = asset.path.replace(/\\/g, "/");
+      const marker = "/uploads/";
+      const markerIndex = normalized.toLowerCase().lastIndexOf(marker);
+      if (markerIndex >= 0) relativePath = normalized.slice(markerIndex + marker.length);
+    }
+    if (!relativePath) return asset?.url || null;
+    const encodedPath = relativePath
+      .replace(/\\/g, "/")
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+    return `${this.config.api.publicBaseUrl}/media/${encodedPath}`;
+  }
+
   async grant(discordId, tier, months, grantedBy) {
     if (!TIERS[tier]) throw new Error("Unknown VIP tier.");
     const current = this.getSubscription(discordId);
@@ -117,6 +134,7 @@ class VipService {
     const directory = path.join(this.config.paths.uploads, session.discordId, session.channelId);
     await fs.mkdir(directory, { recursive: true });
     const filename = `${assetType}-${crypto.randomUUID()}.${detected.ext}`;
+    const relativePath = path.join(session.discordId, session.channelId, filename);
     const fullPath = path.join(directory, filename);
     await fs.writeFile(fullPath, buffer);
 
@@ -124,6 +142,7 @@ class VipService {
     if (old?.path) await fs.rm(old.path, { force: true });
     session.assets[assetType] = {
       path: fullPath,
+      relativePath,
       url: `${this.config.api.publicBaseUrl}/media/${session.discordId}/${session.channelId}/${filename}`,
       mime: detected.mime,
       size: buffer.length,
@@ -163,6 +182,7 @@ class VipService {
     session.applicationId ||= crypto.randomUUID();
     const subscription = this.getSubscription(session.discordId);
     if (!subscription) throw new Error("The member's VIP subscription has expired.");
+    for (const asset of Object.values(session.assets)) asset.url = this.getAssetUrl(asset);
     subscription.assets = { ...subscription.assets, ...session.assets };
     subscription.lastApprovedAt = new Date().toISOString();
     subscription.updatedAt = subscription.lastApprovedAt;
@@ -191,8 +211,8 @@ class VipService {
       discordId,
       tier: subscription.tier,
       expiresAt: subscription.expiresAt,
-      bannerUrl: subscription.assets.welcomeBanner?.url || null,
-      audioUrl: subscription.assets.welcomeAudio?.url || null,
+      bannerUrl: this.getAssetUrl(subscription.assets.welcomeBanner),
+      audioUrl: this.getAssetUrl(subscription.assets.welcomeAudio),
     };
   }
 }

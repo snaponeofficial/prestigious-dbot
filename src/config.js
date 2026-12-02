@@ -11,6 +11,20 @@ function optional(name, fallback = "") {
   return process.env[name]?.trim() || fallback;
 }
 
+function httpUrl(name, fallback) {
+  const value = optional(name, fallback).replace(/\/$/, "");
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${name} must be a complete URL beginning with http:// or https://`);
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error(`${name} must begin with http:// or https://`);
+  }
+  return value;
+}
+
 const root = path.resolve(__dirname, "..");
 
 module.exports = {
@@ -32,7 +46,7 @@ module.exports = {
     key: required("API_KEY"),
     port: Number(optional("PORT", "3100")),
     localOnly: optional("API_LOCAL_ONLY", "true").toLowerCase() === "true",
-    publicBaseUrl: optional("PUBLIC_BASE_URL", "http://127.0.0.1:3100").replace(/\/$/, ""),
+    publicBaseUrl: httpUrl("PUBLIC_BASE_URL", "http://127.0.0.1:3100"),
   },
   brand: {
     serverName: optional("SERVER_NAME", "Next Gen RP"),

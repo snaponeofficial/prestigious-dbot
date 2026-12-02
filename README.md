@@ -1,6 +1,6 @@
 # Prestigious Discord VIP Bot
 
-A modular Discord bot for managing subscription-gated FiveM assets. The first feature is the `skee-welcomer` integration; the same feature folder is prepared for the Platinum deathcam assets next.
+A modular Discord bot for managing subscription-gated FiveM assets. The first feature is the `niprosoft-welcomer` integration; the same feature folder is prepared for the Platinum deathcam assets next.
 
 ## Included workflow
 
@@ -13,7 +13,7 @@ A modular Discord bot for managing subscription-gated FiveM assets. The first fe
 - Staff approval/denial and a four-hour post-approval cooldown.
 - Permanent approval/denial audit embeds in a configured results channel.
 - Draft expiration metadata (one hour) and persistent JSON storage.
-- Authenticated API consumed by `skee-welcomer`.
+- Authenticated API consumed by `niprosoft-welcomer`.
 - Existing Lua entries remain available if the bot API is offline or a member has no approved API asset.
 
 Discord does not support file inputs inside its modal dialogs. The bot therefore uses the closest native flow: buttons select the asset slot and the member sends the file attachment inside their private channel.
@@ -63,7 +63,7 @@ Add the following to `server.cfg`. These are server-only convars; never put the 
 ```cfg
 set welcomer_api_url "http://127.0.0.1:3100"
 set welcomer_api_key "the-same-long-value-as-API_KEY"
-ensure skee-welcomer
+ensure niprosoft-welcomer
 ```
 
 Example bot values for this layout:
@@ -95,7 +95,7 @@ src/
   config.js              environment configuration
   index.js               small application bootstrap
 scripttoworkon/
-  skee-welcomer/         updated FiveM welcome resource
+  niprosoft-welcomer/    updated FiveM welcome resource
   skee-deathcam/         next integration target
 ```
 
