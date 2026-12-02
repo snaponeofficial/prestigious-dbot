@@ -14,7 +14,7 @@ Config.WelcomeData = {
     },
 }
 
--- How long the notification stays on screen (in milliseconds)
+-- How long the card stays on screen and its audio is allowed to play.
 Config.DisplayTime = 15000 
 -- Delay after the player's client is loaded before showing the welcome message.
 Config.JoinDelay = 3000

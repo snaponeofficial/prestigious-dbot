@@ -45,14 +45,15 @@ window.addEventListener("message", (event) => {
     }
 
     hideTimer = setTimeout(() => {
+        // Audio and card share one lifetime, controlled by Config.DisplayTime.
+        audio.pause();
+        audio.currentTime = 0;
         box.classList.add("is-leaving");
         box.classList.remove("is-visible");
         box.setAttribute("aria-hidden", "true");
 
         finishTimer = setTimeout(() => {
             box.classList.remove("is-leaving");
-            audio.pause();
-            audio.currentTime = 0;
         }, 650);
     }, duration);
 });

@@ -45,7 +45,7 @@ function panelView(config) {
         name: "Upload requirements",
         value: [
           "Banner: GIF, PNG, or JPG - maximum **12 MB**",
-          "Audio: MP3 - maximum **5 MB** and **5 seconds**",
+          "Audio: MP3 - maximum **5 MB**; playback follows the welcome card duration",
           "One open request at a time - **4 hour** approval cooldown",
         ].join("\n"),
       },

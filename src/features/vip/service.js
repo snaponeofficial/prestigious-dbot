@@ -112,7 +112,6 @@ class VipService {
 
   async saveAttachment(session, attachment) {
     const { fileTypeFromBuffer } = await import("file-type");
-    const { parseBuffer } = await import("music-metadata");
     const assetType = session.awaitingAsset;
     if (!assetType) throw new Error("Choose an upload button first, then attach your file.");
     const rule = ASSETS[assetType];
@@ -126,11 +125,6 @@ class VipService {
     if (!detected || !allowed.includes(detected.mime)) {
       throw new Error(rule.kind === "banner" ? "Use a GIF, PNG, or JPG file." : "Use an MP3 file.");
     }
-    if (rule.kind === "audio") {
-      const metadata = await parseBuffer(buffer, detected.mime);
-      if (!metadata.format.duration || metadata.format.duration > 5.1) throw new Error("Audio must be 5 seconds or shorter.");
-    }
-
     const directory = path.join(this.config.paths.uploads, session.discordId, session.channelId);
     await fs.mkdir(directory, { recursive: true });
     const filename = `${assetType}-${crypto.randomUUID()}.${detected.ext}`;

@@ -9,7 +9,7 @@ A modular Discord bot for managing subscription-gated FiveM assets. The first fe
 - `/vip grant`, `/vip revoke`, and `/vip status` staff commands.
 - One private upload workspace per member.
 - Banner validation: GIF, PNG, or JPG, up to 12 MB.
-- Audio validation: MP3, up to 5 MB and 5 seconds.
+- Audio validation: MP3 up to 5 MB. Longer tracks are cut off when the in-game welcome card closes.
 - Staff approval/denial and a four-hour post-approval cooldown.
 - Permanent approval/denial audit embeds in a configured results channel.
 - MySQL-backed subscriptions and application history for production deployments.
