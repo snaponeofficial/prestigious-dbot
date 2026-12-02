@@ -1,54 +1,222 @@
-body,
-html {
+html,
+body {
+    width: 100vw;
+    height: 100vh;
     margin: 0;
     padding: 0;
     overflow: hidden;
-    width: 100vw;
-    height: 100vh;
-    background: transparent;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0) !important;
+    background-color: transparent !important;
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif;
 }
 
-#welcomeBox {
+.vip-card {
+    --tier-primary: #d89154;
+    --tier-light: #ffd1a8;
+    --tier-dark: #6f321d;
+    --tier-glow: rgba(216, 145, 84, 0.48);
     position: absolute;
-    bottom: 20px;
-    right: 20px;
-    width: 350px;
-    height: 170px;
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-    background-position: center;
-    display: none;
-    align-items: center;
-    justify-content: center;
+    right: 28px;
+    bottom: 28px;
     z-index: 9999;
-    border: none;
+    width: 390px;
+    height: 210px;
+    box-sizing: border-box;
+    overflow: hidden;
+    visibility: hidden;
+    opacity: 0;
+    background-color: rgba(8, 9, 13, 0.96);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    border: 2px solid var(--tier-primary);
+    border-radius: 18px;
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+        0 0 26px var(--tier-glow),
+        0 18px 45px rgba(0, 0, 0, 0.65);
+    transform: translateX(55px) scale(0.9) rotateY(-7deg);
+    transform-origin: bottom right;
+    filter: blur(3px);
+    transition:
+        opacity 420ms ease,
+        transform 620ms cubic-bezier(0.16, 1, 0.3, 1),
+        filter 480ms ease,
+        visibility 420ms;
+}
+
+.vip-card.is-visible {
+    visibility: visible;
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0) scale(1) rotateY(0);
+}
+
+.vip-card.is-leaving {
+    visibility: visible;
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateX(48px) scale(0.94) rotateY(5deg);
+    transition-timing-function: ease-in;
+    transition-duration: 520ms;
+}
+
+.vip-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+        linear-gradient(180deg, rgba(4, 5, 8, 0.1) 22%, rgba(4, 5, 8, 0.28) 55%, rgba(4, 5, 8, 0.97) 100%),
+        linear-gradient(90deg, rgba(0, 0, 0, 0.28), transparent 58%);
+}
+
+.vip-card::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    z-index: 3;
+    pointer-events: none;
+    border: 1px solid rgba(255, 255, 255, 0.17);
     border-radius: 12px;
-    box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.tier-bronze {
+    --tier-primary: #d89154;
+    --tier-light: #ffe0bd;
+    --tier-dark: #74391f;
+    --tier-glow: rgba(216, 145, 84, 0.5);
+}
+
+.tier-gold {
+    --tier-primary: #ffc928;
+    --tier-light: #fff2a8;
+    --tier-dark: #b46a00;
+    --tier-glow: rgba(255, 190, 24, 0.58);
+}
+
+.tier-platinum {
+    --tier-primary: #bda7ff;
+    --tier-light: #f3efff;
+    --tier-dark: #6243c7;
+    --tier-glow: rgba(155, 116, 255, 0.62);
+}
+
+.card-shine {
+    position: absolute;
+    top: -80%;
+    left: -45%;
+    z-index: 2;
+    width: 42%;
+    height: 250%;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.19), transparent);
+    transform: rotate(20deg);
+}
+
+.is-visible .card-shine {
+    animation: cardShine 4.8s ease-in-out 0.7s infinite;
+}
+
+.tier-badge {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    gap: 7px;
+    padding: 0 12px 0 8px;
+    color: #130e02;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 1.3px;
+    text-transform: uppercase;
+    border: 1px solid var(--tier-light);
+    border-radius: 999px;
+    background: linear-gradient(135deg, var(--tier-light), var(--tier-primary) 48%, var(--tier-dark));
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.48), 0 0 15px var(--tier-glow);
+}
+
+.tier-gem {
+    display: grid;
+    width: 18px;
+    height: 18px;
+    color: var(--tier-dark);
+    font-size: 13px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45);
+    place-items: center;
 }
 
 .welcome-content {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    padding: 34px 20px 17px;
     color: white;
-    text-align: center;
-    font-family: 'Trebuchet MS', sans-serif;
+    text-align: left;
 }
 
-h1 {
-    font-size: 14px;
-    margin: 0 auto 10px auto;
-    background-color: #ffbb00;
-    color: #000;
-    padding: 4px 12px;
-    border-radius: 50px;
-    display: inline-block;
+.arrival-label {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--tier-light);
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 3px;
     text-transform: uppercase;
-    font-weight: 800;
-    letter-spacing: 1px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
+    text-shadow: 0 2px 7px rgba(0, 0, 0, 0.85);
 }
 
-p {
-    font-size: 18px;
-    font-weight: bold;
+#playerName {
+    max-width: 330px;
     margin: 0;
-    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+    overflow: hidden;
+    color: #fff;
+    font-size: 25px;
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: 0.3px;
+    text-overflow: ellipsis;
+    text-shadow: 0 2px 10px #000, 0 0 18px rgba(0, 0, 0, 0.8);
+    white-space: nowrap;
+}
+
+#welcomeMessage {
+    margin: 5px 0 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    text-shadow: 0 2px 7px #000;
+}
+
+@keyframes cardShine {
+    0%, 58% { left: -45%; opacity: 0; }
+    65% { opacity: 1; }
+    82%, 100% { left: 120%; opacity: 0; }
+}
+
+@media (max-width: 900px) {
+    .vip-card {
+        right: 18px;
+        bottom: 18px;
+        transform: translateX(40px) scale(0.82) rotateY(-7deg);
+    }
+
+    .vip-card.is-visible {
+        transform: translateX(0) scale(0.9) rotateY(0);
+    }
+
+    .vip-card.is-leaving {
+        transform: translateX(38px) scale(0.84) rotateY(5deg);
+    }
 }

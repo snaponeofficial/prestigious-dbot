@@ -5,7 +5,7 @@ Config = {}
 Config.ApiCacheTime = 60000
 
 Config.WelcomeData = {
-    ["discord:1128020540792242179"] = { 
+    ["discord:"] = { 
         message = "DAWHO?", 
         badge = "KUPAL",
         image = "chungg.png", 
@@ -15,5 +15,5 @@ Config.WelcomeData = {
 
 -- How long the notification stays on screen (in milliseconds)
 Config.DisplayTime = 15000 
--- Delay before showing the welcome message on join (in milliseconds)
-Config.JoinDelay = 50000
+-- Delay after the player's client is loaded before showing the welcome message.
+Config.JoinDelay = 3000

@@ -1,4 +1,5 @@
 local apiCache = {}
+local announcedPlayers = {}
 
 local function getDiscordId(source)
     for _, identifier in ipairs(GetPlayerIdentifiers(source)) do
@@ -24,55 +25,89 @@ end
 local function fetchWelcome(source, callback)
     local discordId = getDiscordId(source)
     local fallback = getLocalWelcome(source)
-    if not discordId then callback(fallback) return end
+    if not discordId then
+        callback(fallback, fallback and nil or "FiveM did not provide a Discord identifier. Open Discord before joining FiveM.")
+        return
+    end
 
     local cached = apiCache[discordId]
-    if cached and cached.expiresAt > GetGameTimer() then callback(cached.data) return end
+    if cached and cached.expiresAt > GetGameTimer() then callback(cached.data, nil) return end
 
     local apiUrl = GetConvar("welcomer_api_url", "")
     local apiKey = GetConvar("welcomer_api_key", "")
-    if apiUrl == "" or apiKey == "" then callback(fallback) return end
+    if apiUrl == "" then
+        callback(fallback, fallback and nil or "Server convar welcomer_api_url is missing.")
+        return
+    end
+    if apiKey == "" then
+        callback(fallback, fallback and nil or "Server convar welcomer_api_key is missing.")
+        return
+    end
 
     PerformHttpRequest(apiUrl .. "/api/v1/players/" .. discordId .. "/welcome", function(status, body)
-        if status ~= 200 then callback(fallback) return end
+        if status ~= 200 then
+            local reason = ("VIP API returned HTTP %s for Discord ID %s."):format(tostring(status), discordId)
+            callback(fallback, fallback and nil or reason)
+            return
+        end
         local ok, response = pcall(json.decode, body)
-        if not ok or not response or not response.bannerUrl then callback(fallback) return end
+        if not ok or not response then
+            callback(fallback, fallback and nil or "VIP API returned invalid JSON.")
+            return
+        end
+        if not response.bannerUrl then
+            callback(fallback, fallback and nil or "The active subscription has no approved Welcome Banner.")
+            return
+        end
 
         local data = {
             message = "Welcome",
             badge = tierBadge(response.tier),
+            tier = response.tier,
             image = response.bannerUrl,
             sound = response.audioUrl
         }
         apiCache[discordId] = { data = data, expiresAt = GetGameTimer() + Config.ApiCacheTime }
-        callback(data)
+        callback(data, nil)
     end, "GET", "", { ["Authorization"] = "Bearer " .. apiKey })
 end
 
 RegisterCommand("welcome", function(source)
     if source == 0 then return end
-    fetchWelcome(source, function(matched)
+    fetchWelcome(source, function(matched, errorReason)
         if matched then
             local playerName = GetPlayerName(source)
             TriggerClientEvent("welcomer:client:show", -1, playerName, matched)
         else
+            print(("[niprosoft-welcomer] /welcome failed for %s (%s): %s"):format(
+                GetPlayerName(source) or "unknown",
+                getDiscordId(source) or "no discord identifier",
+                errorReason or "unknown error"
+            ))
             TriggerClientEvent("chat:addMessage", source, {
-                args = { "^1[WELCOME]", "You do not have an active VIP welcome asset." }
+                args = { "^1[WELCOME]", errorReason or "You do not have an active VIP welcome asset." }
             })
         end
     end)
 end, false)
 
-AddEventHandler('playerConnecting', function(name, setKickReason, deferrals)
+RegisterNetEvent("welcomer:server:playerReady", function()
     local src = source
-    deferrals.defer()
-    Wait(100)
-    fetchWelcome(src, function(matched)
-        deferrals.done()
+    if announcedPlayers[src] then return end
+    announcedPlayers[src] = true
+
+    local name = GetPlayerName(src) or "Player"
+    fetchWelcome(src, function(matched, errorReason)
         if matched then
             SetTimeout(Config.JoinDelay, function()
                 TriggerClientEvent("welcomer:client:show", -1, name, matched)
             end)
+        elseif errorReason then
+            print(("[niprosoft-welcomer] Join lookup failed for %s: %s"):format(name, errorReason))
         end
     end)
+end)
+
+AddEventHandler("playerDropped", function()
+    announcedPlayers[source] = nil
 end)
