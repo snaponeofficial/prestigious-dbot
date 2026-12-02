@@ -3,6 +3,7 @@ const {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  MessageFlags,
 } = require("discord.js");
 const { TIERS, ASSETS } = require("./tiers");
 
@@ -119,7 +120,7 @@ function helpView(config) {
     .setTimestamp();
 
   if (config.brand.iconUrl) embed.setThumbnail(config.brand.iconUrl);
-  return { embeds: [embed], ephemeral: true };
+  return { embeds: [embed], flags: MessageFlags.Ephemeral };
 }
 
 function workspaceView(session, config) {
@@ -272,7 +273,7 @@ function deleteConfirmationView() {
           .setStyle(ButtonStyle.Secondary),
       ),
     ],
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   };
 }
 

@@ -1,6 +1,8 @@
 const {
   ChannelType,
   EmbedBuilder,
+  Events,
+  MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } = require("discord.js");
@@ -91,6 +93,16 @@ const command = new SlashCommandBuilder()
 
 function isStaff(member, config) {
   return member.permissions.has(PermissionFlagsBits.ManageRoles) || member.roles.cache.has(config.discord.staffRoleId);
+}
+
+async function getTicketCategoryId(guild, config) {
+  if (!config.discord.categoryId) return null;
+  const category = guild.channels.cache.get(config.discord.categoryId)
+    || await guild.channels.fetch(config.discord.categoryId).catch(() => null);
+  if (!category || category.type !== ChannelType.GuildCategory) {
+    throw new Error(`VIP_CATEGORY_ID (${config.discord.categoryId}) must reference a Discord category.`);
+  }
+  return category.id;
 }
 
 async function syncTierRole(member, tier, config) {
@@ -205,7 +217,7 @@ function installVipFeature(client, service, config) {
     if (changed) await service.store.save();
   }
 
-  client.once("ready", () => {
+  client.once(Events.ClientReady, () => {
     reconcileVipRoles().catch(console.error);
     sendRenewalReminders().catch(console.error);
     expireInactiveDrafts().catch(console.error);
@@ -215,10 +227,10 @@ function installVipFeature(client, service, config) {
     setInterval(() => expireInactiveDrafts().catch(console.error), 60 * 1000).unref();
   });
 
-  client.on("interactionCreate", async (interaction) => {
+  client.on(Events.InteractionCreate, async (interaction) => {
     try {
       if (interaction.isChatInputCommand() && interaction.commandName === "vip") {
-        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
+        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", flags: MessageFlags.Ephemeral });
         const action = interaction.options.getSubcommand();
         if (action === "help") return interaction.reply(helpView(config));
         if (action === "panel") return interaction.reply(panelView(config));
@@ -232,7 +244,7 @@ function installVipFeature(client, service, config) {
           await syncTierRole(member, tier, config);
           await interaction.reply({
             content: `Granted **${TIERS[tier].label}** to ${user}. Expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>.`,
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
           });
           await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
           return;
@@ -243,7 +255,7 @@ function installVipFeature(client, service, config) {
           await syncTierRole(member, subscription.tier, config);
           await interaction.reply({
             content: `Renewed ${user}'s **${TIERS[subscription.tier].label}** for **${months} month${months === 1 ? "" : "s"}**. New expiration: <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>.`,
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
           });
           await notifyRenewal(user.id, subscription, months);
           await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
@@ -255,7 +267,7 @@ function installVipFeature(client, service, config) {
           await syncTierRole(member, tier, config);
           await interaction.reply({
             content: `Upgraded ${user} to **${TIERS[tier].label}**. Their expiration date is unchanged.`,
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
           });
           await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
           return;
@@ -263,14 +275,14 @@ function installVipFeature(client, service, config) {
         if (action === "expire") {
           const subscription = await service.expire(user.id, interaction.user.id);
           await removeVipRoles(member, config, "VIP subscription manually expired");
-          await interaction.reply({ content: `Expired ${user}'s VIP subscription and removed their VIP roles.`, ephemeral: true });
+          await interaction.reply({ content: `Expired ${user}'s VIP subscription and removed their VIP roles.`, flags: MessageFlags.Ephemeral });
           await postSubscriptionEvent(service.store.data.subscriptionEvents[subscription.lastEventId], subscription);
           return;
         }
         if (action === "revoke") {
           const event = await service.revoke(user.id, interaction.user.id);
           await removeVipRoles(member, config, "VIP membership revoked");
-          await interaction.reply({ content: `Revoked VIP access from ${user}.`, ephemeral: true });
+          await interaction.reply({ content: `Revoked VIP access from ${user}.`, flags: MessageFlags.Ephemeral });
           await postSubscriptionEvent(event, null);
           return;
         }
@@ -281,7 +293,7 @@ function installVipFeature(client, service, config) {
           content: subscription
             ? `${user}: **${TIERS[subscription.tier].label}**, ${active ? "active" : roleGrace ? "expired (role grace active)" : "expired"}, expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>, ${Object.keys(subscription.assets || {}).length} approved asset(s).`
             : `${user} has no active VIP membership.`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -290,15 +302,16 @@ function installVipFeature(client, service, config) {
 
       if (action === "renew-request") {
         const subscription = service.getStoredSubscription(interaction.user.id);
-        if (!subscription) return interaction.reply({ content: "No VIP subscription was found for your Discord account.", ephemeral: true });
+        if (!subscription) return interaction.reply({ content: "No VIP subscription was found for your Discord account.", flags: MessageFlags.Ephemeral });
         const existing = service.getOpenRenewalSession(interaction.user.id);
-        if (existing) return interaction.reply({ content: `You already have an open renewal request in <#${existing.channelId}>.`, ephemeral: true });
-        await interaction.deferReply({ ephemeral: true });
+        if (existing) return interaction.reply({ content: `You already have an open renewal request in <#${existing.channelId}>.`, flags: MessageFlags.Ephemeral });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const guild = await client.guilds.fetch(config.discord.guildId);
+        const categoryId = await getTicketCategoryId(guild, config);
         const channel = await guild.channels.create({
           name: `renew-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 90),
           type: ChannelType.GuildText,
-          ...(config.discord.categoryId ? { parent: config.discord.categoryId } : {}),
+          ...(categoryId ? { parent: categoryId } : {}),
           permissionOverwrites: [
             { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
             { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
@@ -314,12 +327,13 @@ function installVipFeature(client, service, config) {
 
       if (action === "request") {
         const check = service.canOpenSession(interaction.user.id);
-        if (!check.ok) return interaction.reply({ content: check.reason, ephemeral: true });
-        await interaction.deferReply({ ephemeral: true });
+        if (!check.ok) return interaction.reply({ content: check.reason, flags: MessageFlags.Ephemeral });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const categoryId = await getTicketCategoryId(interaction.guild, config);
         const channel = await interaction.guild.channels.create({
           name: `vip-${interaction.user.username}`.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 90),
           type: ChannelType.GuildText,
-          ...(config.discord.categoryId ? { parent: config.discord.categoryId } : {}),
+          ...(categoryId ? { parent: categoryId } : {}),
           permissionOverwrites: [
             { id: interaction.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
             { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory] },
@@ -334,14 +348,14 @@ function installVipFeature(client, service, config) {
       }
 
       const session = service.getSessionByChannel(interaction.channelId);
-      if (!session) return interaction.reply({ content: "This VIP session no longer exists.", ephemeral: true });
+      if (!session) return interaction.reply({ content: "This VIP session no longer exists.", flags: MessageFlags.Ephemeral });
       const ownsSession = session.discordId === interaction.user.id;
       const canCloseTicket = ownsSession || isStaff(interaction.member, config);
 
       if (action === "renew" && session.kind === "renewal") {
-        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
+        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", flags: MessageFlags.Ephemeral });
         const months = Number(assetType);
-        if (![1, 3, 6].includes(months)) return interaction.reply({ content: "Invalid renewal period.", ephemeral: true });
+        if (![1, 3, 6].includes(months)) return interaction.reply({ content: "Invalid renewal period.", flags: MessageFlags.Ephemeral });
         const subscription = await service.renew(session.discordId, months, interaction.user.id);
         const member = await interaction.guild.members.fetch(session.discordId).catch(() => null);
         if (member) await syncTierRole(member, subscription.tier, config);
@@ -361,7 +375,7 @@ function installVipFeature(client, service, config) {
       }
 
       if (action === "renew-deny" && session.kind === "renewal") {
-        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
+        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", flags: MessageFlags.Ephemeral });
         session.status = "renewal_denied";
         session.reviewedBy = interaction.user.id;
         session.reviewedAt = new Date().toISOString();
@@ -376,20 +390,20 @@ function installVipFeature(client, service, config) {
       }
 
       if (action === "close") {
-        if (!canCloseTicket) return interaction.reply({ content: "Only the requester or staff can close this ticket.", ephemeral: true });
+        if (!canCloseTicket) return interaction.reply({ content: "Only the requester or staff can close this ticket.", flags: MessageFlags.Ephemeral });
         if (!["approved", "denied", "cancelled", "expired", "renewed", "renewal_denied"].includes(session.status)) {
-          return interaction.reply({ content: "This ticket must be completed before it can be closed.", ephemeral: true });
+          return interaction.reply({ content: "This ticket must be completed before it can be closed.", flags: MessageFlags.Ephemeral });
         }
         return interaction.reply(deleteConfirmationView());
       }
       if (action === "delete-cancel") {
-        if (!canCloseTicket) return interaction.reply({ content: "You cannot manage this ticket.", ephemeral: true });
+        if (!canCloseTicket) return interaction.reply({ content: "You cannot manage this ticket.", flags: MessageFlags.Ephemeral });
         return interaction.update({ content: "Ticket deletion cancelled.", components: [] });
       }
       if (action === "delete-confirm") {
-        if (!canCloseTicket) return interaction.reply({ content: "You cannot manage this ticket.", ephemeral: true });
+        if (!canCloseTicket) return interaction.reply({ content: "You cannot manage this ticket.", flags: MessageFlags.Ephemeral });
         if (!["approved", "denied", "cancelled", "expired", "renewed", "renewal_denied"].includes(session.status)) {
-          return interaction.reply({ content: "This ticket is not ready to close.", ephemeral: true });
+          return interaction.reply({ content: "This ticket is not ready to close.", flags: MessageFlags.Ephemeral });
         }
         session.channelClosedAt = new Date().toISOString();
         session.channelClosedBy = interaction.user.id;
@@ -402,11 +416,11 @@ function installVipFeature(client, service, config) {
       }
 
       if (["upload", "remove", "submit", "cancel"].includes(action) && !ownsSession) {
-        return interaction.reply({ content: "Only the request owner can edit this draft.", ephemeral: true });
+        return interaction.reply({ content: "Only the request owner can edit this draft.", flags: MessageFlags.Ephemeral });
       }
       if (action === "upload") {
         await service.expectAsset(interaction.channelId, assetType);
-        return interaction.reply({ content: `Now attach your **${ASSETS[assetType].label}** in this channel.`, ephemeral: true });
+        return interaction.reply({ content: `Now attach your **${ASSETS[assetType].label}** in this channel.`, flags: MessageFlags.Ephemeral });
       }
       if (action === "remove") {
         await service.removeAsset(interaction.channelId, assetType);
@@ -430,7 +444,7 @@ function installVipFeature(client, service, config) {
         return;
       }
       if (["approve", "deny"].includes(action)) {
-        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", ephemeral: true });
+        if (!isStaff(interaction.member, config)) return interaction.reply({ content: "Staff access is required.", flags: MessageFlags.Ephemeral });
         const result = action === "approve"
           ? await service.approve(interaction.channelId, interaction.user.id)
           : await service.deny(interaction.channelId, interaction.user.id);
@@ -451,7 +465,7 @@ function installVipFeature(client, service, config) {
       }
     } catch (error) {
       console.error(error);
-      const response = { content: `Could not complete that action: ${error.message}`, ephemeral: true };
+      const response = { content: `Could not complete that action: ${error.message}`, flags: MessageFlags.Ephemeral };
       if (interaction.deferred || interaction.replied) await interaction.followUp(response).catch(() => {});
       else await interaction.reply(response).catch(() => {});
     }
