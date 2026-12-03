@@ -96,6 +96,10 @@ function helpView(config) {
         ].join("\n"),
       },
       {
+        name: "Announcements",
+        value: "`/say` - Post a staff announcement as a normal message or branded embed in a selected channel.",
+      },
+      {
         name: "Recommended usage",
         value: [
           "New customer -> `/vip grant`",

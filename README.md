@@ -148,6 +148,12 @@ scripttoworkon/
 
 Each future bot function should be a separate folder under `src/features` and install its own interaction/event handlers from `src/index.js`.
 
+## Staff announcements
+
+Use `/say` to publish an announcement in the current channel or another selected text/announcement channel. Staff can choose a plain message or a branded embed and optionally provide a title, bronze/gold/platinum or hex color, HTTPS image URL, uploaded image/GIF, and footer.
+
+Mentions are disabled by default so pasted text cannot unexpectedly ping members. Set `allow_mentions` to `True` only when the announcement should notify users, roles, or everyone. The bot requires permission to view and send messages in the selected channel.
+
 ## Security note
 
 The original deathcam resource configuration contained a Discord bot token. It has been removed. Reset that token in the Discord developer portal before using this project; deleting it from the current file does not invalidate the exposed credential or erase it from older copies/history.

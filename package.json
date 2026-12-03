@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js && node --check src/features/vip/index.js && node --check src/features/vip/service.js",
+    "check": "node --check src/index.js && node --check src/features/vip/index.js && node --check src/features/vip/service.js && node --check src/features/announcement/index.js",
     "test": "node --test",
     "migrate:mysql": "node scripts/migrate-json-to-mysql.js"
   },

@@ -3,7 +3,8 @@ const config = require("./config");
 const { JsonStore } = require("./core/store");
 const { MySqlStore } = require("./core/mysql-store");
 const { VipService } = require("./features/vip/service");
-const { command, installVipFeature } = require("./features/vip");
+const { command: vipCommand, installVipFeature } = require("./features/vip");
+const { command: announcementCommand, installAnnouncementFeature } = require("./features/announcement");
 const { startApi } = require("./api");
 
 async function main() {
@@ -21,10 +22,11 @@ async function main() {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
   });
   installVipFeature(client, vipService, config);
+  installAnnouncementFeature(client, config);
 
   const rest = new REST({ version: "10" }).setToken(config.discord.token);
   await rest.put(Routes.applicationGuildCommands(config.discord.clientId, config.discord.guildId), {
-    body: [command.toJSON()],
+    body: [vipCommand.toJSON(), announcementCommand.toJSON()],
   });
   await client.login(config.discord.token);
   console.log(`Discord bot logged in as ${client.user.tag}`);
