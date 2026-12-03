@@ -1,17 +1,20 @@
 const TIERS = {
   bronze: {
     label: "Bronze VIP",
-    price: "₱1,500/month",
+    price: "₱500/month",
+    itemMultiplier: 1.25,
     assets: ["welcomeBanner"],
   },
   gold: {
     label: "Gold VIP",
-    price: "₱2,500/month",
+    price: "₱1,500/month",
+    itemMultiplier: 1.75,
     assets: ["welcomeBanner", "welcomeAudio"],
   },
   platinum: {
     label: "Platinum VIP",
-    price: "₱3,500/month",
+    price: "₱2,500/month",
+    itemMultiplier: 2.25,
     assets: ["welcomeBanner", "welcomeAudio", "deathcamBanner", "deathcamAudio"],
   },
 };

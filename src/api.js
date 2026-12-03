@@ -23,6 +23,13 @@ function startApi(config, vipService) {
     response.json(data);
   });
 
+  app.get("/api/v1/players/:discordId/vip", (request, response) => {
+    if (!/^\d{15,25}$/.test(request.params.discordId)) return response.status(400).json({ error: "invalid_discord_id" });
+    const data = vipService.getVipData(request.params.discordId);
+    if (!data) return response.status(404).json({ error: "no_active_subscription" });
+    response.json(data);
+  });
+
   app.get("/api/v1/players/:discordId/deathcam", (request, response) => {
     if (!/^\d{15,25}$/.test(request.params.discordId)) return response.status(400).json({ error: "invalid_discord_id" });
     const data = vipService.getDeathcamData(request.params.discordId);

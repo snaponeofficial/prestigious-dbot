@@ -342,6 +342,17 @@ class VipService {
     };
   }
 
+  getVipData(discordId) {
+    const subscription = this.getSubscription(discordId);
+    if (!subscription) return null;
+    return {
+      discordId,
+      tier: subscription.tier,
+      expiresAt: subscription.expiresAt,
+      itemMultiplier: TIERS[subscription.tier].itemMultiplier,
+    };
+  }
+
   getDeathcamData(discordId) {
     const subscription = this.getSubscription(discordId);
     if (!subscription || subscription.tier !== "platinum") return null;

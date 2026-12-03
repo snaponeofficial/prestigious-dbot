@@ -132,6 +132,17 @@ Keep all three values server-only. The legacy `welcomer_*` and `deathcam_*` conv
 
 Deathcam audio follows `Config.duration` and stops when the deathcam closes. Both custom media URLs must use the public HTTPS `PUBLIC_BASE_URL`. API results are cached for ten seconds, so newly approved Platinum media becomes available quickly without restarting FiveM.
 
+## VIP autofarm item multipliers
+
+The `cfx-cs-autofarm` integration applies the active Discord VIP tier only to collected item quantities:
+
+- Bronze VIP: x1.25 items
+- Gold VIP: x1.75 items
+- Platinum VIP: x2.25 items
+- No active VIP: x1.00 items
+
+It does not add or modify EXP. The multiplier is resolved server-side through the protected `vip_api_url` and `vip_api_key`, cached for ten seconds, rounded to the nearest whole item, and included in the inventory-capacity check. Add `ensure cfx-cs-autofarm` after ESX, ox_lib, and ox_inventory.
+
 ## Project layout
 
 ```text
@@ -144,6 +155,7 @@ src/
 scripttoworkon/
   niprosoft-welcomer/    updated FiveM welcome resource
   niprosoft-deathcam/    Platinum deathcam background/audio integration
+  cfx-cs-autofarm/       VIP item reward multiplier integration
 ```
 
 Each future bot function should be a separate folder under `src/features` and install its own interaction/event handlers from `src/index.js`.

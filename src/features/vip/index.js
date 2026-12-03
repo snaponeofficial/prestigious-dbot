@@ -291,7 +291,7 @@ function installVipFeature(client, service, config) {
         const roleGrace = !active && service.isRoleEntitled(subscription);
         return interaction.reply({
           content: subscription
-            ? `${user}: **${TIERS[subscription.tier].label}**, ${active ? "active" : roleGrace ? "expired (role grace active)" : "expired"}, expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>, ${Object.keys(subscription.assets || {}).length} approved asset(s).`
+            ? `${user}: **${TIERS[subscription.tier].label}**, ${active ? "active" : roleGrace ? "expired (role grace active)" : "expired"}, expires <t:${Math.floor(new Date(subscription.expiresAt).getTime() / 1000)}:F>, **x${(active ? TIERS[subscription.tier].itemMultiplier : 1).toFixed(2)} current item rewards**, ${Object.keys(subscription.assets || {}).length} approved asset(s).`
             : `${user} has no active VIP membership.`,
           flags: MessageFlags.Ephemeral,
         });

@@ -51,6 +51,28 @@ test("rejects users without an active membership", async (t) => {
   const { service } = await fixture(t);
   assert.equal(service.canOpenSession("123456789012345678").ok, false);
   assert.equal(service.getWelcomeData("123456789012345678"), null);
+  assert.equal(service.getVipData("123456789012345678"), null);
+});
+
+test("publishes item multipliers for active VIP tiers only", async (t) => {
+  const { service } = await fixture(t);
+  const discordId = "123456789012345678";
+  const subscription = await service.grant(discordId, "bronze", 1, "staff-id");
+
+  assert.deepEqual(service.getVipData(discordId), {
+    discordId,
+    tier: "bronze",
+    expiresAt: subscription.expiresAt,
+    itemMultiplier: 1.25,
+  });
+
+  await service.upgrade(discordId, "gold", "staff-id");
+  assert.equal(service.getVipData(discordId).itemMultiplier, 1.75);
+  await service.upgrade(discordId, "platinum", "staff-id");
+  assert.equal(service.getVipData(discordId).itemMultiplier, 2.25);
+
+  await service.expire(discordId, "staff-id");
+  assert.equal(service.getVipData(discordId), null);
 });
 
 test("rebuilds media URLs after the public host changes", async (t) => {
