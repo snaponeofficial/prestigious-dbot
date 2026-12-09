@@ -1,5 +1,4 @@
 const mysql = require("mysql2/promise");
-const { ensureVipSchema } = require("./mysql-schema");
 
 const EMPTY = { subscriptions: {}, sessions: {}, subscriptionEvents: {} };
 
@@ -31,11 +30,9 @@ class MySqlStore {
       database: this.config.database,
       waitForConnections: true,
       connectionLimit: this.config.connectionLimit,
-      namedPlaceholders: true,
       charset: "utf8mb4",
       timezone: "Z",
     });
-    await ensureVipSchema(this.pool);
   }
 
   async load() {
@@ -52,6 +49,9 @@ class MySqlStore {
       for (const row of events) next.subscriptionEvents[row.event_id] = parsePayload(row.payload);
       this.data = next;
     } catch (error) {
+      if (error.code === "ER_NO_SUCH_TABLE") {
+        throw new Error("MySQL tables are missing. Import db/install.sql before starting the bot.");
+      }
       throw error;
     }
   }

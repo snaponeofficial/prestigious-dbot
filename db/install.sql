@@ -1,8 +1,12 @@
--- Run this file against the single database named by DB_NAME.
--- Create that database and a dedicated login separately, then replace names below:
--- CREATE DATABASE IF NOT EXISTS prestigious_bot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS prestigious_vip
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE prestigious_vip;
+
+-- Create a dedicated login separately after replacing the password:
 -- CREATE USER IF NOT EXISTS 'prestigious_vip'@'127.0.0.1' IDENTIFIED BY 'CHANGE_THIS_PASSWORD';
--- GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER ON prestigious_bot.* TO 'prestigious_vip'@'127.0.0.1';
+-- GRANT SELECT, INSERT, UPDATE, DELETE ON prestigious_vip.* TO 'prestigious_vip'@'127.0.0.1';
 -- FLUSH PRIVILEGES;
 
 CREATE TABLE IF NOT EXISTS vip_subscriptions (
@@ -46,28 +50,4 @@ CREATE TABLE IF NOT EXISTS vip_subscription_events (
   UNIQUE KEY uq_vip_subscription_events_event_id (event_id),
   INDEX idx_vip_subscription_events_member_time (discord_id, created_at),
   INDEX idx_vip_subscription_events_type_time (event_type, created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS whitelist_applications (
-  id VARCHAR(32) NOT NULL,
-  guild_id VARCHAR(32) NOT NULL,
-  applicant_id VARCHAR(32) NOT NULL,
-  applicant_tag VARCHAR(64) NOT NULL,
-  in_game_name VARCHAR(64) NOT NULL,
-  extra_info TEXT NULL,
-  voucher_id VARCHAR(32) NULL,
-  voucher_accepted TINYINT(1) NOT NULL DEFAULT 0,
-  status VARCHAR(16) NOT NULL,
-  reviewer_id VARCHAR(32) NULL,
-  reviewer_notes TEXT NULL,
-  deny_reason TEXT NULL,
-  message_id VARCHAR(32) NULL,
-  channel_id VARCHAR(32) NULL,
-  created_at DATETIME NOT NULL,
-  updated_at DATETIME NOT NULL,
-  approved_at DATETIME NULL,
-  denied_at DATETIME NULL,
-  PRIMARY KEY (id),
-  INDEX idx_whitelist_applicant (guild_id, applicant_id),
-  INDEX idx_whitelist_status (guild_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
