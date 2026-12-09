@@ -5,29 +5,38 @@ import { logger } from '../../logger/index.js';
 
 const INTERVAL_MS = 15_000;
 
-export function startPresenceUpdater(client) {
-  if (!config.status.fivemStatusUrl) return;
+export async function updatePresence(client, statusConfig = config.status, fetchStatus = fetchFiveMStatus) {
+  try {
+    const status = await fetchStatus(statusConfig.fivemStatusUrl);
+    if (!status) return false;
 
-  const run = async () => {
+    const label = statusConfig.fivemStatusName || status.hostname;
+    const name = `[${status.players}/${status.maxPlayers}] on ${label}`;
+    client.user.setPresence({
+      status: 'online',
+      activities: [{ name, type: ActivityType.Playing }]
+    });
+    return true;
+  } catch (error) {
+    logger.warn('presence', 'Failed to update FiveM status', { error: error.message });
     try {
-      const status = await fetchFiveMStatus(config.status.fivemStatusUrl);
-      if (!status) return;
-
-      const label = config.status.fivemStatusName || status.hostname;
-      const name = `[${status.players}/${status.maxPlayers}] on ${label}`;
-      await client.user.setPresence({
-        status: 'online',
-        activities: [{ name, type: ActivityType.Playing }]
-      });
-    } catch (error) {
-      logger.warn('presence', 'Failed to update FiveM status', { error: error.message });
-      await client.user.setPresence({
+      client.user.setPresence({
         status: 'online',
         activities: [{ name: 'Loading server status…', type: ActivityType.Playing }]
-      }).catch(() => null);
+      });
+    } catch (presenceError) {
+      logger.warn('presence', 'Failed to set fallback Discord presence', { error: presenceError.message });
     }
-  };
+    return false;
+  }
+}
 
-  run(); // immediate sync on startup
-  setInterval(run, INTERVAL_MS);
+export function startPresenceUpdater(client) {
+  if (!config.status.fivemStatusUrl) return null;
+
+  const run = () => updatePresence(client);
+  void run();
+  const timer = setInterval(run, INTERVAL_MS);
+  timer.unref?.();
+  return timer;
 }
