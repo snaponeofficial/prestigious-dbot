@@ -1,9 +1,14 @@
-# Prestigious Discord VIP Bot
+# Prestigious Discord Bot
 
-A modular Discord bot for managing subscription-gated FiveM assets. It integrates `niprosoft-welcomer` for all eligible tiers and `niprosoft-deathcam` media for active Platinum members.
+A single modular Discord bot combining VIP asset management, whitelist applications, tickets, welcome cards, FiveM status, moderation, utilities, and announcements. All features use the same Discord token, application, guild, login, and slash-command registration.
 
 ## Included workflow
 
+- Vouch-first whitelist applications with staff review, notes, approval, denial, logs, and role assignment.
+- Ticket panels, claiming, closing reasons, and transcripts.
+- Welcome cards and direct-message application instructions.
+- FiveM status presence and staff status broadcasts.
+- Moderation and utility commands, including bot/server information.
 - Bronze, Gold, and Platinum subscriptions with separate Discord roles.
 - `/vip panel` posts the **Request Update** panel.
 - `/vip help` staff command guide plus `/vip grant`, `/vip renew`, `/vip upgrade`, `/vip expire`, `/vip revoke`, and `/vip status` administration commands.
@@ -16,7 +21,7 @@ A modular Discord bot for managing subscription-gated FiveM assets. It integrate
 - Immediate tier-role updates plus automatic role reconciliation every minute.
 - Seven-day, three-day, and one-day renewal reminders with private renewal tickets.
 - Permanent subscription-event auditing for grants, renewals, upgrades, expirations, and revocations.
-- Draft expiration metadata (one hour) and persistent JSON storage.
+- Draft expiration metadata (one hour) with persistent storage in the unified MySQL database.
 - Authenticated API consumed by `niprosoft-welcomer`.
 - Platinum-only deathcam background and audio API consumed by `niprosoft-deathcam`.
 - Existing Lua entries remain available if the bot API is offline or a member has no approved API asset.
@@ -41,7 +46,7 @@ Discord does not support file inputs inside its modal dialogs. The bot therefore
    npm start
    ```
 
-4. Enable the **Message Content Intent** in the Discord developer portal. This is needed to process upload attachments.
+4. Enable the **Server Members Intent** and **Message Content Intent** in the Discord developer portal. These are needed for welcome/role features and upload attachments.
 5. Invite the bot with these permissions: View Channels, Send Messages, Read Message History, Attach Files, Manage Channels, and Manage Roles. Put the bot role above all three VIP roles.
 6. Run `/vip panel` in the desired public channel.
 7. Grant a membership, for example `/vip grant member:@Member tier:Gold VIP months:1`.
@@ -52,9 +57,11 @@ Set `BRAND_FOOTER=NextGenRP` (or your preferred network name) to control the sma
 
 Guild slash commands are registered automatically at startup, so they normally appear within seconds.
 
+The whitelist feature reuses `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, and `DISCORD_GUILD_ID`; do not create a second Discord application or token. VIP subscriptions, VIP sessions, subscription audits, and whitelist applications all use the single MySQL database configured by `DB_*` and the same connection pool. Add the `WHITELIST_*`, ticket, welcome, status, and embed-design values documented in `.env.example`.
+
 ## MySQL installation and role synchronization
 
-OneSync is not required for Discord role synchronization. The Discord bot owns role changes, while MySQL stores subscriptions, expiry dates, approved assets, and ticket history durably.
+OneSync is not required for Discord role synchronization. The Discord bot owns role changes, while one MySQL database stores subscriptions, expiry dates, approved assets, VIP ticket history, subscription audits, and whitelist applications durably.
 
 1. Import `db/install.sql` into MySQL or MariaDB.
 2. Create a dedicated database user using the commented commands at the top of that file, with a strong password.

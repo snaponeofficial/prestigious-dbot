@@ -1,6 +1,5 @@
-const { Client, GatewayIntentBits, REST, Routes } = require("discord.js");
+const { Client, GatewayIntentBits, Partials, REST, Routes } = require("discord.js");
 const config = require("./config");
-const { JsonStore } = require("./core/store");
 const { MySqlStore } = require("./core/mysql-store");
 const { VipService } = require("./features/vip/service");
 const { command: vipCommand, installVipFeature } = require("./features/vip");
@@ -8,25 +7,38 @@ const { command: announcementCommand, installAnnouncementFeature } = require("./
 const { startApi } = require("./api");
 
 async function main() {
-  if (!["json", "mysql"].includes(config.storage.driver)) {
-    throw new Error("STORAGE_DRIVER must be either json or mysql");
+  if (config.storage.driver !== "mysql") {
+    throw new Error("The combined bot requires STORAGE_DRIVER=mysql so VIP and whitelist use one database.");
   }
-  const store = config.storage.driver === "mysql"
-    ? new MySqlStore(config.storage.mysql)
-    : new JsonStore(config.paths.data);
+  const store = new MySqlStore(config.storage.mysql);
   await store.load();
-  console.log(`VIP storage connected using ${config.storage.driver}.`);
+  console.log("VIP and whitelist storage connected to the unified MySQL database.");
   const vipService = new VipService(store, config);
 
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.MessageContent,
+    ],
+    partials: [Partials.Channel],
   });
   installVipFeature(client, vipService, config);
   installAnnouncementFeature(client, config);
 
+  const { installWhitelistBot } = await import("./whitelistbot/integration.js");
+  const whitelist = await installWhitelistBot(client, store.pool);
+
+  const commands = [vipCommand, announcementCommand, ...whitelist.commands];
+  const commandNames = commands.map((command) => command.name);
+  const duplicate = commandNames.find((name, index) => commandNames.indexOf(name) !== index);
+  if (duplicate) throw new Error(`Duplicate slash command name: ${duplicate}`);
+
   const rest = new REST({ version: "10" }).setToken(config.discord.token);
   await rest.put(Routes.applicationGuildCommands(config.discord.clientId, config.discord.guildId), {
-    body: [vipCommand.toJSON(), announcementCommand.toJSON()],
+    body: commands.map((command) => command.toJSON()),
   });
   await client.login(config.discord.token);
   console.log(`Discord bot logged in as ${client.user.tag}`);

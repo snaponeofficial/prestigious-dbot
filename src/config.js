@@ -46,14 +46,14 @@ module.exports = {
     },
   },
   storage: {
-    driver: optional("STORAGE_DRIVER", "json").toLowerCase(),
+    driver: optional("STORAGE_DRIVER", "mysql").toLowerCase(),
     mysql: {
-      host: optional("DB_HOST", "127.0.0.1"),
-      port: Number(optional("DB_PORT", "3306")),
-      user: optional("DB_USER"),
-      password: optional("DB_PASSWORD"),
-      database: optional("DB_NAME"),
-      connectionLimit: Number(optional("DB_CONNECTION_LIMIT", "5")),
+      host: optional("DB_HOST", optional("MYSQL_HOST", "127.0.0.1")),
+      port: Number(optional("DB_PORT", optional("MYSQL_PORT", "3306"))),
+      user: optional("DB_USER", optional("MYSQL_USER")),
+      password: optional("DB_PASSWORD", optional("MYSQL_PASSWORD")),
+      database: optional("DB_NAME", optional("MYSQL_DATABASE")),
+      connectionLimit: Number(optional("DB_CONNECTION_LIMIT", optional("MYSQL_CONNECTION_LIMIT", "10"))),
     },
   },
   api: {

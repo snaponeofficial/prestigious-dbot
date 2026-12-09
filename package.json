@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js && node --check src/features/vip/index.js && node --check src/features/vip/service.js && node --check src/features/announcement/index.js",
+    "check": "node --check src/index.js && node --check src/features/vip/index.js && node --check src/features/vip/service.js && node --check src/features/announcement/index.js && node --check src/whitelistbot/integration.js",
     "test": "node --test",
     "migrate:mysql": "node scripts/migrate-json-to-mysql.js"
   },
@@ -15,10 +15,13 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^0.1.97",
+    "axios": "^1.14.0",
     "discord.js": "^14.18.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "file-type": "^22.3.0",
-    "mysql2": "^3.15.3"
+    "mysql2": "^3.15.3",
+    "zod": "^3.25.67"
   }
 }
