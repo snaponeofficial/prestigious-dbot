@@ -1,5 +1,19 @@
 local apiCache = {}
 local announcedPlayers = {}
+local apiWarningShown = false
+local configWarningShown = false
+
+local function warnApiOnce(message)
+    if apiWarningShown then return end
+    apiWarningShown = true
+    print(("[niprosoft-welcomer] VIP service unavailable: %s Default/local welcome data will be used."):format(message))
+end
+
+local function warnConfigOnce()
+    if configWarningShown then return end
+    configWarningShown = true
+    print("[niprosoft-welcomer] VIP integration is inactive because vip_api_url or vip_api_key is missing. Default/local welcome data will be used.")
+end
 
 local function getDiscordId(source)
     for _, identifier in ipairs(GetPlayerIdentifiers(source)) do
@@ -35,26 +49,31 @@ local function fetchWelcome(source, callback)
 
     local apiUrl = GetConvar("vip_api_url", GetConvar("welcomer_api_url", ""))
     local apiKey = GetConvar("vip_api_key", GetConvar("welcomer_api_key", ""))
-    if apiUrl == "" then
-        callback(fallback, fallback and nil or "Server convar vip_api_url is missing.")
-        return
-    end
-    if apiKey == "" then
-        callback(fallback, fallback and nil or "Server convar vip_api_key is missing.")
+    if apiUrl == "" or apiKey == "" then
+        warnConfigOnce()
+        callback(fallback, fallback and nil or "VIP integration is not configured on this server.")
         return
     end
 
     PerformHttpRequest(apiUrl .. "/api/v1/players/" .. discordId .. "/welcome", function(status, body)
+        if status == 404 then
+            apiWarningShown = false
+            callback(fallback, fallback and nil or "You do not have an active VIP welcome asset.")
+            return
+        end
         if status ~= 200 then
-            local reason = ("VIP API returned HTTP %s for Discord ID %s."):format(tostring(status), discordId)
-            callback(fallback, fallback and nil or reason)
+            warnApiOnce(("HTTP %s."):format(tostring(status)))
+            callback(fallback, fallback and nil or "VIP service is temporarily unavailable. Please try again later.")
             return
         end
         local ok, response = pcall(json.decode, body)
         if not ok or not response then
-            callback(fallback, fallback and nil or "VIP API returned invalid JSON.")
+            warnApiOnce("The response could not be read.")
+            callback(fallback, fallback and nil or "VIP service is temporarily unavailable. Please try again later.")
             return
         end
+        apiWarningShown = false
+        configWarningShown = false
         if not response.bannerUrl then
             callback(fallback, fallback and nil or "The active subscription has no approved Welcome Banner.")
             return
@@ -79,13 +98,8 @@ RegisterCommand("welcome", function(source)
             local playerName = GetPlayerName(source)
             TriggerClientEvent("welcomer:client:show", -1, playerName, matched)
         else
-            print(("[niprosoft-welcomer] /welcome failed for %s (%s): %s"):format(
-                GetPlayerName(source) or "unknown",
-                getDiscordId(source) or "no discord identifier",
-                errorReason or "unknown error"
-            ))
             TriggerClientEvent("chat:addMessage", source, {
-                args = { "^1[WELCOME]", errorReason or "You do not have an active VIP welcome asset." }
+                args = { "^3[WELCOME]", errorReason or "You do not have an active VIP welcome asset." }
             })
         end
     end)
@@ -102,8 +116,6 @@ RegisterNetEvent("welcomer:server:playerReady", function()
             SetTimeout(Config.JoinDelay, function()
                 TriggerClientEvent("welcomer:client:show", -1, name, matched)
             end)
-        elseif errorReason then
-            print(("[niprosoft-welcomer] Join lookup failed for %s: %s"):format(name, errorReason))
         end
     end)
 end)

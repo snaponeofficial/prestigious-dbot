@@ -120,6 +120,8 @@ PORT=3100
 
 The FiveM NUI loads approved banner/audio files from `/media/...` on `PUBLIC_BASE_URL`.
 
+Welcome music defaults to a smooth 35% volume with a one-second fade-in and 800 ms fade-out. Adjust `Config.WelcomeVolume`, `Config.AudioFadeIn`, and `Config.AudioFadeOut` in `niprosoft-welcomer/config.lua` if needed.
+
 The bot endpoint can be checked with `GET /health`. Player data is returned from `GET /api/v1/players/:discordId/welcome` only when the request includes `Authorization: Bearer <API_KEY>`.
 
 ## Platinum deathcam setup
@@ -143,6 +145,18 @@ The `cfx-cs-autofarm` integration applies the active Discord VIP tier only to co
 
 It does not add or modify EXP. The multiplier is resolved server-side through the protected `vip_api_url` and `vip_api_key`, cached for ten seconds, rounded to the nearest whole item, and included in the inventory-capacity check. Add `ensure cfx-cs-autofarm` after ESX, ox_lib, and ox_inventory.
 
+## VIP legal-sidejob item multipliers
+
+The `cfx-cs-sidejobs` integration uses the same active VIP item multipliers for legal collection rewards only:
+
+- Fishing catches
+- Mining raw-rock collection
+- Recycling pickups
+- Scrapyard finds
+- Ravens/meat harvesting
+
+Drugs and Oxy rewards are intentionally excluded. Mining washing/processing and Ravens processing/packaging are also excluded so a production chain cannot apply the multiplier repeatedly. Required items, entrance fees, money, and other consumed inputs are never multiplied. The integration uses the same protected `vip_api_url` and `vip_api_key` and ten-second cache.
+
 ## Project layout
 
 ```text
@@ -156,6 +170,7 @@ scripttoworkon/
   niprosoft-welcomer/    updated FiveM welcome resource
   niprosoft-deathcam/    Platinum deathcam background/audio integration
   cfx-cs-autofarm/       VIP item reward multiplier integration
+  cfx-cs-sidejobs/       legal-sidejob VIP item multiplier integration
 ```
 
 Each future bot function should be a separate folder under `src/features` and install its own interaction/event handlers from `src/index.js`.

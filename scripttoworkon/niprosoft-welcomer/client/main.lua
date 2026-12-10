@@ -7,7 +7,10 @@ RegisterNetEvent("welcomer:client:show", function(playerName, data)
         badge = data.badge,
         tier = data.tier,
         sound = data.sound,
-        duration = Config.DisplayTime 
+        duration = Config.DisplayTime,
+        volume = Config.WelcomeVolume,
+        audioFadeIn = Config.AudioFadeIn,
+        audioFadeOut = Config.AudioFadeOut
     })
 end)
 

@@ -2,6 +2,8 @@ local json = json or require "json"
 local ESX = exports['es_extended']:getSharedObject()
 local resName = GetCurrentResourceName()
 local deathcamAssetCache = {}
+local apiWarningShown = false
+local avatarWarningShown = false
 
 function GetDiscordIdentifier(source)
     for _, v in ipairs(GetPlayerIdentifiers(source)) do
@@ -20,7 +22,10 @@ function FetchDiscordAvatar(discordId, cb)
 
     local botToken = GetConvar("vip_discord_bot_token", GetConvar("deathcam_discord_bot_token", ""))
     if botToken == "" then
-        print("[Discord Avatar] vip_discord_bot_token is not configured")
+        if not avatarWarningShown then
+            avatarWarningShown = true
+            print("[niprosoft-deathcam] Discord avatar lookup is inactive because vip_discord_bot_token is missing. Default avatars will be used.")
+        end
         cb("https://cdn.discordapp.com/embed/avatars/0.png")
         return
     end
@@ -31,6 +36,7 @@ function FetchDiscordAvatar(discordId, cb)
             if status == 200 and body then
                 local ok, user = pcall(json.decode, body)
                 if ok and user then
+                    avatarWarningShown = false
                     if user.avatar then
                         local ext = user.avatar:sub(1, 2) == "a_" and "gif" or "png"
                         local url = ("https://cdn.discordapp.com/avatars/%s/%s.%s?size=256"):format(discordId, user.avatar, ext)
@@ -46,11 +52,10 @@ function FetchDiscordAvatar(discordId, cb)
                 end
             end
 
-            print(("[Discord Avatar] Failed to fetch user %s | status: %s | body: %s"):format(
-                tostring(discordId),
-                tostring(status),
-                tostring(body)
-            ))
+            if not avatarWarningShown then
+                avatarWarningShown = true
+                print(("[niprosoft-deathcam] Discord avatar service is unavailable (HTTP %s). Default avatars will be used."):format(tostring(status)))
+            end
 
             cb("https://cdn.discordapp.com/embed/avatars/0.png")
         end,
@@ -116,20 +121,24 @@ function FetchDeathcamAssets(discordId, cb)
 
     PerformHttpRequest(apiUrl .. "/api/v1/players/" .. discordId .. "/deathcam", function(status, body)
         local result = fallback
-        if status == 200 and body then
+        if status == 200 then
             local ok, response = pcall(json.decode, body)
             if ok and response and response.tier == "platinum" then
+                apiWarningShown = false
                 result = {
                     background = response.backgroundUrl or fallback.background,
                     sound = response.audioUrl,
                     platinum = true
                 }
+            elseif not apiWarningShown then
+                apiWarningShown = true
+                print("[niprosoft-deathcam] VIP service returned an unreadable response. Default deathcam media will be used.")
             end
-        elseif status ~= 404 then
-            print(("[niprosoft-deathcam] VIP API lookup failed for %s with HTTP %s"):format(
-                tostring(discordId),
-                tostring(status)
-            ))
+        elseif status == 404 then
+            apiWarningShown = false
+        elseif not apiWarningShown then
+            apiWarningShown = true
+            print(("[niprosoft-deathcam] VIP service is unavailable (HTTP %s). Default deathcam media will be used."):format(tostring(status)))
         end
 
         deathcamAssetCache[discordId] = {

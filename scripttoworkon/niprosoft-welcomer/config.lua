@@ -16,5 +16,9 @@ Config.WelcomeData = {
 
 -- How long the card stays on screen and its audio is allowed to play.
 Config.DisplayTime = 15000 
+-- Welcome audio settings. Volume is from 0.0 to 1.0.
+Config.WelcomeVolume = 0.35
+Config.AudioFadeIn = 1000
+Config.AudioFadeOut = 800
 -- Delay after the player's client is loaded before showing the welcome message.
 Config.JoinDelay = 3000
