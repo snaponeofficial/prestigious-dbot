@@ -108,27 +108,6 @@ local function validateAutoFarm(xPlayer, coordsIndex, farmIndex)
     return true
 end
 
-lib.callback.register('cfx-cs-autofarm:UsedItem', function(source, item)
-    local itemData = exports.ox_inventory:GetItem(source, item, nil, true)
-
-    if itemData and itemData > 0 then
-        return true
-    end
-
-    return false
-end)
-
---OLD
---lib.callback.register('cfx-cs-autofarm:UsedItem', function(source, item)
---    local itemData = exports.ox_inventory:GetItem(source, item, nil, true)
-
- --   if itemData and itemData > 0 then
- --       return true
---    end
-
---    return false
--- end)
-
 RegisterNetEvent('cfx-cs-autofarm:collectItem', function(coordsIndex, farmIndex)
     local src = source
     local xPlayer = ESX.GetPlayerFromId(src)

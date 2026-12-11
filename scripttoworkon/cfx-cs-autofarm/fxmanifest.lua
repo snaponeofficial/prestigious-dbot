@@ -9,7 +9,8 @@ version "0.0.1"
 dependencies {
     'es_extended',
     'ox_lib',
-    'ox_inventory'
+    'ox_inventory',
+    'ox_target'
 }
 
 shared_scripts {
