@@ -9,12 +9,14 @@ const TIERS = {
     label: "Gold VIP",
     price: "₱1,500/month",
     itemMultiplier: 1.75,
+    respawnSeconds: 90,
     assets: ["welcomeBanner", "welcomeAudio"],
   },
   platinum: {
     label: "Platinum VIP",
     price: "₱2,500/month",
     itemMultiplier: 2.25,
+    respawnSeconds: 50,
     assets: ["welcomeBanner", "welcomeAudio", "deathcamBanner", "deathcamAudio"],
   },
 };

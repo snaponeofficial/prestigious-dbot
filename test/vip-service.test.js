@@ -64,12 +64,15 @@ test("publishes item multipliers for active VIP tiers only", async (t) => {
     tier: "bronze",
     expiresAt: subscription.expiresAt,
     itemMultiplier: 1.25,
+    respawnSeconds: null,
   });
 
   await service.upgrade(discordId, "gold", "staff-id");
   assert.equal(service.getVipData(discordId).itemMultiplier, 1.75);
+  assert.equal(service.getVipData(discordId).respawnSeconds, 90);
   await service.upgrade(discordId, "platinum", "staff-id");
   assert.equal(service.getVipData(discordId).itemMultiplier, 2.25);
+  assert.equal(service.getVipData(discordId).respawnSeconds, 50);
 
   await service.expire(discordId, "staff-id");
   assert.equal(service.getVipData(discordId), null);

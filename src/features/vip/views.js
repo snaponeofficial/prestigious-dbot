@@ -29,8 +29,8 @@ function panelView(config) {
         name: "Subscription tiers",
         value: [
           "`BRONZE`  Welcome GIF Banner",
-          "`GOLD`  Welcome GIF Banner + Welcome Audio",
-          "`PLATINUM`  Welcome and Deathcam media",
+          "`GOLD`  Welcome GIF Banner + Welcome Audio\n✧ 90-Second Respawn Time",
+          "`PLATINUM`  Welcome and Deathcam media\n✧ 50-Second Respawn Time",
         ].join("\n"),
       },
       {

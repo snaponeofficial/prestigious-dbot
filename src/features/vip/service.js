@@ -350,6 +350,7 @@ class VipService {
       tier: subscription.tier,
       expiresAt: subscription.expiresAt,
       itemMultiplier: TIERS[subscription.tier].itemMultiplier,
+      respawnSeconds: TIERS[subscription.tier].respawnSeconds || null,
     };
   }
 
